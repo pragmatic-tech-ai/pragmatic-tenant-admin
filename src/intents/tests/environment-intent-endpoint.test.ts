@@ -308,7 +308,7 @@ describe('EnvironmentIntentApplier', () =>
         const operator = new EndpointWorld(false)
         assert.equal((await operator.Applier().Apply(rotate)).Failure, IntentFailure.PrecheckRefused)
         assert.equal((await operator.Applier(undefined).Apply(rotate)).Failure, IntentFailure.PrecheckRefused)
-        assert.equal(ConsoleIntentCall.Forwards(new ComponentAtVersion('pragmatic-tenant-admin', '0.1.14', 'sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64), null)), false)
+        assert.equal(ConsoleIntentCall.Forwards(new ComponentAtVersion('pragmatic-tenant-admin', '0.1.15', 'sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64), null)), false)
     })
 })
 
