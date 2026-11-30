@@ -19,6 +19,8 @@ export class EngineEnv
     public static readonly HivePostgresUrlFile = 'PRAGMATIC_TENANT_ADMIN_HIVE_POSTGRES_URL_FILE'
     public static readonly EnvServerImage = 'PRAGMATIC_TENANT_ADMIN_ENV_SERVER_IMAGE'
     public static readonly UiUnpackImage = 'PRAGMATIC_TENANT_ADMIN_UI_UNPACK_IMAGE'
+    /** The image proxy host (the chart's `images.proxyRegistry`, set on a connected engine only): environment images are pulled through it once the hive is enrolled (C3.5). Unset: they stay on ghcr.io. */
+    public static readonly ImageRegistry = 'PRAGMATIC_TENANT_ADMIN_IMAGE_REGISTRY'
     /** The chart's `ingress.className` (empty: the cluster's default class): what every environment's Ingress names. */
     public static readonly IngressClass = 'PRAGMATIC_TENANT_ADMIN_INGRESS_CLASS'
     /** The folder of the Owner's initial sign-in (files `email`, `password`), seeded into the realm at start. */

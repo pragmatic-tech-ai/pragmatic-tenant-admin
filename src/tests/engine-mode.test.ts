@@ -49,11 +49,19 @@ describe('engine mode', () =>
     it('the engine composition takes both release images or neither', () =>
     {
         const both = EngineComposition.From({ [EngineEnv.EnvServerImage]: 'server@sha256:a', [EngineEnv.UiUnpackImage]: 'unpack@sha256:b' })
-        assert.deepEqual(both.Environment, { ServerImage: 'server@sha256:a', UiUnpackImage: 'unpack@sha256:b', IngressClass: undefined, RealmSecrets: undefined })
+        assert.deepEqual(both.Environment, { ServerImage: 'server@sha256:a', UiUnpackImage: 'unpack@sha256:b', IngressClass: undefined, ImageRegistry: undefined, RealmSecrets: undefined })
         assert.equal(EngineComposition.From({ [EngineEnv.EnvServerImage]: 'server@sha256:a', [EngineEnv.UiUnpackImage]: 'unpack@sha256:b', [EngineEnv.IngressClass]: 'traefik' }).Environment?.IngressClass, 'traefik')
         assert.equal(EngineComposition.From({}).Environment, undefined)
         assert.throws(() => EngineComposition.From({ [EngineEnv.EnvServerImage]: 'server@sha256:a' }), /both/)
         assert.equal(EngineComposition.From({ [EngineEnv.Mode]: 'standalone' }).Standalone, true)
+    })
+
+    it('the engine composition carries the image proxy host to the environments when the chart sets it', () =>
+    {
+        const images = { [EngineEnv.EnvServerImage]: 'server@sha256:a', [EngineEnv.UiUnpackImage]: 'unpack@sha256:b' }
+        assert.equal(EngineComposition.From({ ...images, [EngineEnv.ImageRegistry]: 'registry.pragmatic-tech.ai' }).Environment?.ImageRegistry, 'registry.pragmatic-tech.ai')
+        assert.equal(EngineComposition.From(images).Environment?.ImageRegistry, undefined, 'unset: environment images stay on ghcr.io')
+        assert.equal(EngineComposition.From({ ...images, [EngineEnv.ImageRegistry]: '  ' }).Environment?.ImageRegistry, undefined, 'empty disables')
     })
 
     it('environments get the realm secrets home the chart gives the console: the custom reader material, or a cloud option identifiers', () =>

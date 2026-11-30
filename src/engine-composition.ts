@@ -42,7 +42,7 @@ export class EngineComposition implements ICertificateCopies
         // The realm's secrets home the environments' servers read through (2.5): the option and identifiers the chart gives
         // this console, and for the custom home the reader material the console copies into each environment namespace.
         const realmSecrets = EnvironmentRealmSecrets.FromEnvironment(env, MountedRealmSecretsMaterial.FromEnvironment(env))
-        const environment = server !== undefined && unpack !== undefined ? { ServerImage: server, UiUnpackImage: unpack, IngressClass: E.OptionalOf(env, E.IngressClass), RealmSecrets: realmSecrets } : undefined
+        const environment = server !== undefined && unpack !== undefined ? { ServerImage: server, UiUnpackImage: unpack, IngressClass: E.OptionalOf(env, E.IngressClass), ImageRegistry: E.OptionalOf(env, E.ImageRegistry), RealmSecrets: realmSecrets } : undefined
         return new EngineComposition(E.ModeOf(env), environment, E.OptionalOf(env, E.HivePostgresUrlFile), E.OptionalOf(env, E.OwnerInitialDir))
     }
 
