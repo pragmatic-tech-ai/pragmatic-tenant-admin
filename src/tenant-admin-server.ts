@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, StaticBearer, FileBearer, type IBearerSource, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
 import { InClusterEnvironmentReach } from './in-cluster-environment-reach.js'
 import { HttpsKubeTransport, InClusterServiceAccount, KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import type { PinnedImageVerifier } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
@@ -64,7 +64,7 @@ export type TenantAdminConfig = {
 /** Everything the console advert sender needs, once every setting is present and the key file is good. */
 type AdvertSettings = {
     readonly url: string
-    readonly token: string
+    readonly bearer: IBearerSource
     readonly hiveId: string
     readonly key: Buffer
     readonly consoleUrl: string
@@ -140,6 +140,7 @@ export class TenantAdminServer
     /** Logged once at Compose when there is no advert sender, so the registration cannot gate the desktop. */
     public static readonly RegistrationGateOffLine = '[console-registration] gate off: the advert is not configured, so the registration never refuses the desktop'
     private static readonly NotSetSuffix = ' is not set'
+    private static readonly OrInfix = ' or '
     private static readonly BadKeyInfix = ' does not name a readable key file of '
     private static readonly BytesSuffix = ' bytes'
     private static readonly StandaloneReason = 'a standalone engine never contacts Pragmatic'
@@ -233,7 +234,7 @@ export class TenantAdminServer
 
     /**
      * The console's advert sender: undefined (and one log line naming the missing setting's env var, never a value) unless
-     * consoleHost, a ConsoleFingerprintKeys.KeyBytes key file and RolloutUrl / RolloutToken / RolloutHiveId are all present.
+     * consoleHost, a ConsoleFingerprintKeys.KeyBytes key file and RolloutUrl / (RolloutToken or RolloutTokenFile) / RolloutHiveId are all present. A RolloutTokenFile (a rotating projected service-account token) is read on every send and wins over RolloutToken.
      * It dials home over the same agent channel, bearer and hive as the HTTP rollout client. consoleUrl = 'https://' + consoleHost.
      * Every 200 answer is handed to `follower` (the console's ConsoleOwnerResetFollower) when one is given, and every
      * outcome to `registration` (the console's ConsoleRegistration) when one is given. Building it attaches its transport as
@@ -254,7 +255,9 @@ export class TenantAdminServer
             return S.AdvertOff(log, S.StandaloneReason)
         }
         const url = S.OptionalOf(env, TenantAdminEnv.RolloutUrl)
-        const token = SecretVariable.Read(env, TenantAdminEnv.RolloutToken)
+        const tokenFile = S.OptionalOf(env, TenantAdminEnv.RolloutTokenFile)
+        // The token file is read per send (SecretVariable.Read would read it once at start, so it is not asked for it); it wins over a static token.
+        const token = tokenFile === undefined ? SecretVariable.Read(env, TenantAdminEnv.RolloutToken) : undefined
         const hiveId = S.OptionalOf(env, TenantAdminEnv.RolloutHiveId)
         if (cfg.consoleHost === undefined)
         {
@@ -268,9 +271,9 @@ export class TenantAdminServer
         {
             return S.AdvertOff(log, TenantAdminEnv.RolloutUrl + S.NotSetSuffix)
         }
-        if (token === undefined)
+        if (token === undefined && tokenFile === undefined)
         {
-            return S.AdvertOff(log, TenantAdminEnv.RolloutToken + S.NotSetSuffix)
+            return S.AdvertOff(log, TenantAdminEnv.RolloutToken + S.OrInfix + TenantAdminEnv.RolloutTokenFile + S.NotSetSuffix)
         }
         if (hiveId === undefined)
         {
@@ -281,7 +284,7 @@ export class TenantAdminServer
         {
             return S.AdvertOff(log, TenantAdminEnv.FingerprintKeyFile + S.BadKeyInfix + ConsoleFingerprintKeys.KeyBytes + S.BytesSuffix)
         }
-        return { url, token, hiveId, key, consoleUrl: S.ConsoleUrlScheme + cfg.consoleHost }
+        return { url, bearer: tokenFile === undefined ? new StaticBearer(token!) : new FileBearer(tokenFile), hiveId, key, consoleUrl: S.ConsoleUrlScheme + cfg.consoleHost }
     }
 
     /**
@@ -290,7 +293,7 @@ export class TenantAdminServer
      */
     private static SenderFrom(settings: AdvertSettings, tenant: TenantRecord, domains: ConsoleEmailDomainStore, log: (line: string) => void, follower?: IOwnerResetFollower, registration?: ConsoleRegistration): ConsoleAdvertSender
     {
-        const transport = new HttpConsoleAdvertTransport(settings.url, settings.token, settings.hiveId)
+        const transport = new HttpConsoleAdvertTransport(settings.url, settings.bearer, settings.hiveId)
         domains.AttachVerifyChannel(transport)
         return new ConsoleAdvertSender(transport, new SeededConsoleAccounts(tenant), domains,
             settings.key, settings.consoleUrl, new IntervalAdvertTimer(), log, follower, registration)

@@ -90,6 +90,7 @@ class Names
     public static readonly MountedKeyFile = '/fingerprint/fingerprint.key'
     public static readonly RolloutUrl = 'http://channel.example:7000'
     public static readonly RolloutToken = 'tok-secret'
+    public static readonly TokenFile = '/run/secrets/pragmatic-hive-agent/token'
     public static readonly ProbeVar = 'PRAGMATIC_TENANT_ADMIN_HEALTH_PROBE_MS'
     public static readonly AdvertPath = '/agent/hives/h1/console'
     public static readonly EmailDomainsPath = '/tenant-api/settings/email-domains'
@@ -882,6 +883,27 @@ describe('TenantAdminServer console advert', () =>
             }
         })
     }
+
+    it('the advert is enabled from RolloutUrl + RolloutTokenFile + RolloutHiveId (no static token)', async () =>
+    {
+        const lines: string[] = []
+        const env = advertEnv()
+        delete env[TenantAdminEnv.RolloutToken]
+        env[TenantAdminEnv.RolloutTokenFile] = Names.TokenFile
+        const sender = TenantAdminServer.AdvertSenderOf(env, TenantAdminServer.ReadConfig(env), tenant, await store(), line => lines.push(line))
+        assert.ok(sender !== undefined)
+        assert.deepEqual(lines, [])
+    })
+
+    it('with neither a token nor a token file the line names both settings and no value', async () =>
+    {
+        const lines: string[] = []
+        const env = advertEnv()
+        delete env[TenantAdminEnv.RolloutToken]
+        assert.equal(TenantAdminServer.AdvertSenderOf(env, TenantAdminServer.ReadConfig(env), tenant, await store(), line => lines.push(line)), undefined)
+        assert.equal(lines.length, 1)
+        assert.ok(lines[0].includes(TenantAdminEnv.RolloutToken) && lines[0].includes(TenantAdminEnv.RolloutTokenFile), lines[0])
+    })
 
     it('a key file of the wrong length turns the advert off', async () =>
     {

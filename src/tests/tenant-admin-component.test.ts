@@ -17,7 +17,7 @@ class TenantAdminComponentFixture
     ]
     /** Platform-owned: injected by the hive manifests, never tenant-configurable (the descriptor leaves them out), by reason. */
     public static readonly PlatformOwned: Readonly<Record<string, readonly string[]>> = {
-        'the rollout link to the platform and its token': ['PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL', 'PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN', 'PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID'],
+        'the rollout link to the platform and its token': ['PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL', 'PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN', 'PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN_FILE', 'PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID'],
         'the injected IdP and its trust': ['PRAGMATIC_IDP_BROWSER_BASE_URL', 'PRAGMATIC_IDP_BASE_URL', 'PRAGMATIC_IDP_CA_FILE', 'PRAGMATIC_IDP_ADMIN_TOKEN_FILE'],
         'the release descriptors and their trust roots': ['PRAGMATIC_TENANT_ADMIN_DESCRIPTORS_DIR', 'PRAGMATIC_TENANT_ADMIN_RELEASES', 'PRAGMATIC_TENANT_ADMIN_RELEASE_KEYS_DIR', 'PRAGMATIC_TENANT_ADMIN_RELEASE_REGISTRY'],
         'its own Deployment, state folder and database': ['PRAGMATIC_TENANT_ADMIN_DEPLOYMENT', 'PRAGMATIC_TENANT_ADMIN_DATA_ROOT', 'PRAGMATIC_TENANT_ADMIN_DATABASE_URL_FILE'],
