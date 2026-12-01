@@ -90,7 +90,7 @@ class Names
     public static readonly MountedKeyFile = '/fingerprint/fingerprint.key'
     public static readonly RolloutUrl = 'http://channel.example:7000'
     public static readonly RolloutToken = 'tok-secret'
-    public static readonly TokenFile = '/run/secrets/pragmatic-hive-agent/token'
+    public static readonly RolloutTokenFilePath = '/run/secrets/pragmatic-hive-agent/token'
     public static readonly ProbeVar = 'PRAGMATIC_TENANT_ADMIN_HEALTH_PROBE_MS'
     public static readonly AdvertPath = '/agent/hives/h1/console'
     public static readonly EmailDomainsPath = '/tenant-api/settings/email-domains'
@@ -889,7 +889,7 @@ describe('TenantAdminServer console advert', () =>
         const lines: string[] = []
         const env = advertEnv()
         delete env[TenantAdminEnv.RolloutToken]
-        env[TenantAdminEnv.RolloutTokenFile] = Names.TokenFile
+        env[TenantAdminEnv.RolloutTokenFile] = Names.RolloutTokenFilePath
         const sender = TenantAdminServer.AdvertSenderOf(env, TenantAdminServer.ReadConfig(env), tenant, await store(), line => lines.push(line))
         assert.ok(sender !== undefined)
         assert.deepEqual(lines, [])
