@@ -10,7 +10,7 @@ class TenantAdminComponentFixture
 {
     public static readonly Here = dirname(fileURLToPath(import.meta.url))
     public static readonly Golden = join(TenantAdminComponentFixture.Here, 'fixtures', 'pragmatic-tenant-admin.component.json')
-    public static readonly Digest = 'sha256:8cd0ab550d78806da7936ff82440d9c6bfc3bc6b81f5b0e010f32ad48ff997fb'
+    public static readonly Digest = 'sha256:7ae77c61e413ed16019e2803df8290a3cc24451478ada53db5e306b72e8c4fa4'
     public static readonly Readers = [
         join(TenantAdminComponentFixture.Here, '..', 'tenant-plane', 'tenant-admin-env.ts'),
         join(TenantAdminComponentFixture.Here, '..', 'configuration', 'console-configuration.ts'),
