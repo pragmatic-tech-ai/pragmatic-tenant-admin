@@ -12,7 +12,7 @@ class TenantAdminComponentFixture
     public static readonly Golden = join(TenantAdminComponentFixture.Here, 'fixtures', 'pragmatic-tenant-admin.component.json')
     public static readonly Digest = 'sha256:8cd0ab550d78806da7936ff82440d9c6bfc3bc6b81f5b0e010f32ad48ff997fb'
     public static readonly Readers = [
-        ComponentSources.InPackage('@pragmatic-tech-ai/pragmatic-tenant-plane', 'tenant-admin-env.js'),
+        join(TenantAdminComponentFixture.Here, '..', 'tenant-plane', 'tenant-admin-env.ts'),
         join(TenantAdminComponentFixture.Here, '..', 'configuration', 'console-configuration.ts'),
     ]
     /** Platform-owned: injected by the hive manifests, never tenant-configurable (the descriptor leaves them out), by reason. */

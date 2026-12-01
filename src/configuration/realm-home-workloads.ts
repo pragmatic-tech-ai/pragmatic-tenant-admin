@@ -1,7 +1,7 @@
 import type { ApplyTarget } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeResourceCatalog, type KubeApiClient, type KubeTypeRef } from '@pragmatic-tech-ai/pragmatic-kube'
 import { RealmSecretsSettings } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
-import { ComponentConfigurationMounts } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ComponentConfigurationMounts } from '../tenant-plane/index.js'
 
 /** Whether a target's workload is given the realm secrets home's settings (its component's container names the option). */
 export interface IRealmHomeWorkloads

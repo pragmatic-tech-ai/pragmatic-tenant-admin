@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { K8sManifestBuilder } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { K8sManifestBuilder } from '../../tenant-plane/index.js'
 import { LabelConfigurationTargets, type IConfiguredNamespaces, type IImageComponentDigests } from '../label-configuration-targets.js'
 import { ConfigurationFixture as F } from './configuration-fixture.js'
 import { FakeCluster } from './fake-cluster.js'

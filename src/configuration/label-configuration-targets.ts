@@ -1,6 +1,6 @@
 import { ApplyTarget } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeResourceCatalog, type KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ComponentConfigurationMounts, ConfigurationTarget, type IConfigurationTargetSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ComponentConfigurationMounts, ConfigurationTarget, type IConfigurationTargetSource } from '../tenant-plane/index.js'
 import { ConfigurationReaders } from './configuration-readers.js'
 
 /** The descriptor digest the image a container runs carries (its `ai.pragmatic-tech.component.digest` label). */

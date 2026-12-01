@@ -1,6 +1,6 @@
 import type { RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { ConsoleAddressOption } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
-import { TenantAdminEnv, TenantConsoleHost, type TenantConsoleHostOptions } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantAdminEnv, TenantConsoleHost, type TenantConsoleHostOptions } from '../tenant-plane/index.js'
 import { EngineEnv, EngineMode } from '../engine-mode.js'
 import { EngineConsoleAddress, EnrolmentRoutes } from './enrolment-routes.js'
 import { HiveEnrolmentClient } from './hive-enrolment-client.js'

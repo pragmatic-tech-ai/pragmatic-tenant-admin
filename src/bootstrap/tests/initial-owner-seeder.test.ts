@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import type { TenantRecord } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import type { TenantRecord } from '../../tenant-plane/index.js'
 import { InitialOwnerSeeder, type IOwnerRealm, type ISeedWait } from '../initial-owner-seeder.js'
 
 class FlakyRealm implements IOwnerRealm

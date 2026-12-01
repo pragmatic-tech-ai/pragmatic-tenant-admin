@@ -1,4 +1,4 @@
-import type { HiveRecord, TenantRecord, ITenantDirectory, TenantDirectorySeed } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import type { HiveRecord, TenantRecord, ITenantDirectory, TenantDirectorySeed } from '../tenant-plane/index.js'
 
 /**
  * A read-only ITenantDirectory scoped to exactly one tenant and its hives, seeded from startup config.

@@ -8,7 +8,7 @@ import { KubeResourceCatalog, type KubeApiClient } from '@pragmatic-tech-ai/prag
 import {
     ConfigurationPreparationOutcome, ConfigurationTarget, type ConfigurationPreparationDto, type ConfigurationRunsDto, type IComponentDescriptorSource,
     type IConfigurationPreparationSource, type IConfigurationTargetSource,
-} from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+} from '../tenant-plane/index.js'
 import { ComponentVersionOrder } from './component-version-order.js'
 import { ConfigMapWriteLock } from './config-map-write-lock.js'
 import { ConsoleSelfApply } from './console-self-apply.js'

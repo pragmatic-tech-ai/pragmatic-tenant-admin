@@ -1,5 +1,5 @@
 import { ConsoleEnvironmentListing, EnvironmentReadiness, EnvironmentStatus, HiveReport, ProtocolNames } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
-import { EnvStatus, type EnvironmentRecord, type IEnvironmentService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { EnvStatus, type EnvironmentRecord, type IEnvironmentService } from '../tenant-plane/index.js'
 import type { EnvironmentIntentApplier } from './environment-intent-applier.js'
 
 /**

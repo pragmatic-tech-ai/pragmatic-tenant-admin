@@ -1,4 +1,4 @@
-import { type AdoptionLedgerDto, type HiveRolloutStatus, type IRolloutClient, type ManifestRecord, RolloutStandaloneError, RolloutUnavailableCode, RolloutUnavailableError } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type AdoptionLedgerDto, type HiveRolloutStatus, type IRolloutClient, type ManifestRecord, RolloutStandaloneError, RolloutUnavailableCode, RolloutUnavailableError } from '../tenant-plane/index.js'
 
 /**
  * The rollout client of a chart-installed engine without an agent channel: Standalone (never connects; the routes answer

@@ -3,7 +3,7 @@ import { PgSession, SqlOidcFlowStateStore, SqlSecretKeyRing, SqlSecretStore } fr
 import { PostgresPoolFactory } from '@pragmatic-tech-ai/pragmatic-realm-custom'
 import { SqlAuditRepository, SqlSessionRepository, SqlThrottleRepository, SqlTicketRepository } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { SqlConfigurationRepository } from '@pragmatic-tech-ai/pragmatic-configuration'
-import { SqlRecordMap, type TenantSessionRepositories } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { SqlRecordMap, type TenantSessionRepositories } from './tenant-plane/index.js'
 
 /** The record registries of the tenant admin console, each one `records_<name>` table of its database. */
 export enum TenantAdminRegistry

@@ -1,4 +1,4 @@
-import { IntervalAdvertTimer, type IAdvertTimer } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { IntervalAdvertTimer, type IAdvertTimer } from '../tenant-plane/index.js'
 
 /** What the schedule runs: every target of every component prepared for the release's descriptors. */
 export interface IPreparesAll

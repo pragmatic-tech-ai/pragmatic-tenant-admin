@@ -5,7 +5,7 @@ import { ApplyTarget, ConfigurationStartError, ConfigurationStartReason, InMemor
 import { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import { CloudSecretManagerSecretStore, type IRealmSecretStore } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { RealmSecretWriter } from '@pragmatic-tech-ai/pragmatic-configuration'
-import { ConfigurationApplyResult, ConfigurationService, ConfigurationTarget, type IComponentDescriptorSource, type IConfigurationApplier } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationApplyResult, ConfigurationService, ConfigurationTarget, type IComponentDescriptorSource, type IConfigurationApplier } from '../../tenant-plane/index.js'
 import { ComponentSecretWriter } from '../component-secret-writer.js'
 import { InterimSecretMigration, InterimSecretMigrationOutcome, type IConsoleSelfTarget } from '../interim-secret-migration.js'
 import { RealmCapableComponents } from '../realm-capable-components.js'

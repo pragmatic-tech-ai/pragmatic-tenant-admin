@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ComponentDescriptor } from '@pragmatic-tech-ai/pragmatic-component'
 import { ComponentDescriptorSet, ReleaseApp, ReleaseDescriptorsAbsentError } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { DescriptorUnavailableError, type IComponentDescriptorSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { DescriptorUnavailableError, type IComponentDescriptorSource } from '../tenant-plane/index.js'
 
 /** Reads the descriptors one signed platform release carries (ReleaseComponentDescriptors). */
 export interface IReleaseDescriptorReader

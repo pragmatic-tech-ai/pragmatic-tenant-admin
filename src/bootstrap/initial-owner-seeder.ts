@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { IdpAdminClient, TenantOwner, type IIdpService, type TenantRecord } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { IdpAdminClient, TenantOwner, type IIdpService, type TenantRecord } from '../tenant-plane/index.js'
 
 /** Waits between two seeding attempts. */
 export interface ISeedWait

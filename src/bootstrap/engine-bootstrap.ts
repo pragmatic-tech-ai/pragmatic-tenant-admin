@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { KubeContentType, KubeResourceCatalog, type KubeApiClient, type KubeTypeRef } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ComponentConfigurationMounts, ConsoleFingerprintKeys, EnvironmentHiveDatabase, HiveBackend, InfraMode, K8sManifestBuilder, TenantOwner, type TenantDirectorySeed } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ComponentConfigurationMounts, ConsoleFingerprintKeys, EnvironmentHiveDatabase, HiveBackend, InfraMode, K8sManifestBuilder, TenantOwner, type TenantDirectorySeed } from '../tenant-plane/index.js'
 import { ReleaseApp } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
 import type { BootstrapSettings } from './bootstrap-settings.js'
 import { EngineSecretOrigin, EngineSecretScope, EngineSecretSet, type EngineSecretSpec } from './engine-secret-set.js'

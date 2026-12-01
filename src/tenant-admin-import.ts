@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { AuditRegistry, ConsoleEmailDomainStore, ConsoleRegistration, EnvironmentRegistry, FileRecordMap, RecordSlot, type FileRecordMapOptions, TenantAdminClientRegistry, TenantPlaneComposer } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { AuditRegistry, ConsoleEmailDomainStore, ConsoleRegistration, EnvironmentRegistry, FileRecordMap, RecordSlot, type FileRecordMapOptions, TenantAdminClientRegistry, TenantPlaneComposer } from './tenant-plane/index.js'
 import { ConsoleDelivery } from './console-delivery.js'
 import { ConsoleOwnerResetFollower } from './console-owner-reset-follower.js'
 import { TenantAdminDatabase, TenantAdminRegistry } from './tenant-admin-database.js'

@@ -1,6 +1,6 @@
 import { ApplyOutcome, AppliedConfigurationEntries, AppliedConfigurationKeys, ConfigurationPreparationStatus, ConfigurationScope, type ApplyRecord, type ApplyTarget, type IConfigurationRepository } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeContentType, KubeResourceCatalog, type KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ConfigurationService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationService } from '../tenant-plane/index.js'
 import { KubeConfigurationApplier } from './kube-configuration-applier.js'
 import { RolloutWatch, SystemRolloutClock, type IRolloutClock } from './rollout-watch.js'
 

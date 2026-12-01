@@ -1,4 +1,4 @@
-import { type HiveRolloutStatus, type ManifestRecord, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type HiveRolloutStatus, type ManifestRecord, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient } from '../tenant-plane/index.js'
 
 /**
  * Placeholder rollout client for a standalone tenant-admin process that has no operator link yet: every

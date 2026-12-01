@@ -1,7 +1,7 @@
 import { ComponentDescriptorBuilder, SettingType, type ComponentDescriptor } from '@pragmatic-tech-ai/pragmatic-component'
 import { ApplyTarget } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { ComponentDescriptorSet } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { ConfigurationTarget, type IConfigurationTargetSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationTarget, type IConfigurationTargetSource } from '../../tenant-plane/index.js'
 import { TenantAdminComponent } from '../../tenant-admin-component.js'
 import type { IReleaseDescriptorReader } from '../release-descriptor-catalogue.js'
 

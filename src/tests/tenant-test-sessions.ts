@@ -1,4 +1,4 @@
-import { type TenantRecord, type ITenantDirectory, type TenantApiEndpoint, TenantRoleClaims, TenantSessionClaims, TenantSessionKind, type TenantSession } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type TenantRecord, type ITenantDirectory, type TenantApiEndpoint, TenantRoleClaims, TenantSessionClaims, TenantSessionKind, type TenantSession } from '../tenant-plane/index.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { AuthorizationOutcome, ClaimsAuthorizer, RequestContext, RouteTable, SessionClaims, SessionPolicy, SessionRecord } from '@pragmatic-tech-ai/pragmatic-app-host'
 

@@ -7,7 +7,7 @@ import {
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
 import {
     EnvironmentExistsError, EnvStatus, EnvType, Template, type EnvironmentRecord, type IEnvironmentService, type IRecordMap,
-} from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+} from '../../tenant-plane/index.js'
 import { AgentCallerCheck } from '../agent-caller-check.js'
 import { EnvironmentIntentApplier, type IConsoleCertificateRenewal } from '../environment-intent-applier.js'
 import { CallerReviewBudget, EnvironmentIntentEndpoint, type IAgentCallers } from '../environment-intent-endpoint.js'

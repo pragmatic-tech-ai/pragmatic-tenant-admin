@@ -1,7 +1,7 @@
 import { SecretReference } from '@pragmatic-tech-ai/pragmatic-component'
 import type { ApplyTarget } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeApiError, KubeContentType, KubeResourceCatalog, type KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ComponentConfigurationMounts, type IComponentSecretWriter } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ComponentConfigurationMounts, type IComponentSecretWriter } from '../tenant-plane/index.js'
 
 /**
  * Writes a component's secret values into its own Secret `pragmatic-secrets-<component>` (key `<name>`), in the namespace

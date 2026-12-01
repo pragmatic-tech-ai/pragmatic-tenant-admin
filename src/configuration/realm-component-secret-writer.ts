@@ -1,7 +1,7 @@
 import type { SecretReference } from '@pragmatic-tech-ai/pragmatic-component'
 import type { ApplyTarget, RealmSecretWriter } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { RealmSecretName } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
-import type { IComponentSecretWriter, IConfigurationTargetSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import type { IComponentSecretWriter, IConfigurationTargetSource } from '../tenant-plane/index.js'
 import { RealmCapableComponents } from './realm-capable-components.js'
 import { EveryRealmHomeWorkload, type IRealmHomeWorkloads } from './realm-home-workloads.js'
 

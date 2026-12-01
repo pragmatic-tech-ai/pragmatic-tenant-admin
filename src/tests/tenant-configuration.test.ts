@@ -11,7 +11,7 @@ import {
     ConfigurationApplyResult, ConfigurationApplyUnavailableError, ConfigurationChangeKind, ConfigurationDescriptorMismatchError, ConfigurationDiff, ConfigurationNoTargetError,
     ConfigurationApplyInProgressError, ConfigurationSecretWriteError, ConfigurationService, TenantConfigurationEndpoint, TenantRoles, TenantSessionClaims, UnavailableComponentSecretWriter, UnavailableConfigurationApplier,
     type IComponentSecretWriter, type IConfigurationApplier,
-} from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+} from '../tenant-plane/index.js'
 import { ReleaseDescriptorCatalogue } from '../configuration/release-descriptor-catalogue.js'
 import { ConfigurationFixture as F, FixedTargets } from '../configuration/tests/configuration-fixture.js'
 import { TenantAdminComponent } from '../tenant-admin-component.js'

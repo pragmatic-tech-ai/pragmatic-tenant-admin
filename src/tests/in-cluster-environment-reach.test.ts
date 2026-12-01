@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { EnvironmentUnreachableError, type EnvironmentRecord } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { EnvironmentUnreachableError, type EnvironmentRecord } from '../tenant-plane/index.js'
 import { InClusterEnvironmentReach } from '../in-cluster-environment-reach.js'
 import type { IKubectl } from '@pragmatic-tech-ai/pragmatic-kube'
 

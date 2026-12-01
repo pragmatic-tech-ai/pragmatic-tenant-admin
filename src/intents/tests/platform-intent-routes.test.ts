@@ -11,7 +11,7 @@ import {
     CreateEnvironment, EnvironmentPurpose, HiveLevel, IntentChoice, IntentDecisionRefusal, IntentInternalLink, IntentProgress, IntentStatus, KeptIntentListing,
     KeptIntentView, IntentDecisionCall,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
-import { TenantRoles, TenantSessionClaims } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantRoles, TenantSessionClaims } from '../../tenant-plane/index.js'
 import { HiveIntentsClient, HiveIntentsClientError, type IHiveIntentsAgent } from '../hive-intents-client.js'
 import { PlatformIntentRoutes } from '../platform-intent-routes.js'
 import { ResRecorder } from '../../tests/res-recorder.js'

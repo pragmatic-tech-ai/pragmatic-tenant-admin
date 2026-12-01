@@ -3,7 +3,7 @@ import {
     AgentInternalLink, ConsoleAddress, ConsoleAddressOption, HiveEnrolmentCall, HiveEnrolmentRefusal, ProtocolDecodeError,
     type HiveEnrolmentStatus, type HiveLevel,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
-import { TenantRoles, TenantSessionClaims } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantRoles, TenantSessionClaims } from '../tenant-plane/index.js'
 import { HiveEnrolmentClientError, type IHiveEnrolmentAgent } from './hive-enrolment-client.js'
 
 /** Where this engine's console is reached, as the chart installed it (`console.host`, `console.address`). */

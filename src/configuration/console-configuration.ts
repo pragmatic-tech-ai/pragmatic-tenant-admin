@@ -2,7 +2,7 @@ import type { IRealmSecretStore } from '@pragmatic-tech-ai/pragmatic-realm-adapt
 import { ApplyTarget, RealmSecretWriter, SettingValueEncoding, type IConfigurationRepository } from '@pragmatic-tech-ai/pragmatic-configuration'
 import type { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import { OciRegistryClient, ReleaseApp, ReleaseComponentDescriptors, ReleaseRegistry, ReleaseTrustKeys } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { ConfigurationService, K8sManifestBuilder, UnavailableComponentSecretWriter, UnavailableConfigurationApplier, type ConfigurationTarget, type EnvironmentRecord, type IConfigurationTargetSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationService, K8sManifestBuilder, UnavailableComponentSecretWriter, UnavailableConfigurationApplier, type ConfigurationTarget, type EnvironmentRecord, type IConfigurationTargetSource } from '../tenant-plane/index.js'
 import { TenantAdminComponent } from '../tenant-admin-component.js'
 import { ComponentSecretWriter } from './component-secret-writer.js'
 import { InterimSecretMigration } from './interim-secret-migration.js'

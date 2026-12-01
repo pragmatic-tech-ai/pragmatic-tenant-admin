@@ -1,6 +1,6 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import type { ISqlSession } from '@pragmatic-tech-ai/todl'
-import { EnvironmentHiveDatabase, type IEnvironmentDatabaseProvisioner } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { EnvironmentHiveDatabase, type IEnvironmentDatabaseProvisioner } from '../tenant-plane/index.js'
 
 /** The environment's database exists but another role owns it: the console refuses to take it over. */
 export class HiveDatabaseOwnedError extends Error

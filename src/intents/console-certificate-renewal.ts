@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, X509Certificate } from 'node:crypto'
 import { KubeResourceCatalog, type KubeApiClient, type KubeTypeRef } from '@pragmatic-tech-ai/pragmatic-kube'
-import { K8sManifestBuilder } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { K8sManifestBuilder } from '../tenant-plane/index.js'
 import { EngineSecretSet } from '../bootstrap/engine-secret-set.js'
 import type { ITlsMinter } from '../bootstrap/tls-minter.js'
 import type { IConsoleCertificateRenewal } from './environment-intent-applier.js'

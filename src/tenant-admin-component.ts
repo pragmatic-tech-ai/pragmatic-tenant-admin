@@ -1,5 +1,5 @@
 import { SettingType, type ComponentDescriptor, ComponentDeclarations, type ComponentDeclaration } from '@pragmatic-tech-ai/pragmatic-component'
-import { TenantRoles } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantRoles } from './tenant-plane/index.js'
 
 /**
  * The component descriptor of the tenant admin image (pragmatic-tenant-admind, the console that ships into a client hive):

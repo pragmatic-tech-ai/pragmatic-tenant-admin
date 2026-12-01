@@ -73,15 +73,16 @@ class ClosureProbe
  * carry the dev-box drivers (pragmatic-server's tenant-admin-closure test, archived with it): the Docker environment / IdP
  * drivers, the docker image-digest shell-out, and the kind CLI with its image loader and orchestrator and the platform
  * orchestrator factory. Those live in pragmatic-platform-admin now, so no file of this repository can import them; what
- * this guards is that no package the console reaches (pragmatic-tenant-plane above all) brings one back. Matched by the
- * classes those files declare. kubectl (pragmatic-kube's KubectlCli) is an allowed tool, not a dev-box driver.
+ * this guards is that neither the console's own code nor the folded tenant-plane code (C5.3 Task 3, now under
+ * `src/tenant-plane/`) brings one back. Matched by the classes those files declare. kubectl (pragmatic-kube's
+ * KubectlCli) is an allowed tool, not a dev-box driver.
  */
 class Forbidden
 {
     public static readonly Entry = 'src/bin/pragmatic-tenant-admind.ts'
     public static readonly EntrySeenMessage = 'the probe saw the entry point itself'
-    public static readonly PlaneSeenMessage = 'the probe followed pragmatic-tenant-plane'
-    public static readonly PlaneMarker = 'pragmatic-tenant-plane'
+    public static readonly PlaneSeenMessage = 'the probe reached the folded tenant-plane code'
+    public static readonly PlaneMarker = 'src/tenant-plane/'
     private static readonly Separator = ': '
     /** The source of a regular expression matching `class <name>` as whole words. */
     private static readonly ClassPatternPrefix = '\\bclass '

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PinnedImageVerifier, InvalidVerifiedImagesError } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { type HiveRecord, RecordSlot, type IRecordMap, type TenantDirectorySeed } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type HiveRecord, RecordSlot, type IRecordMap, type TenantDirectorySeed } from './tenant-plane/index.js'
 import { SeededTenantDirectory } from './tenant-api/seeded-tenant-directory.js'
 
 /** Neither a delivered seed.json nor a stored seed: the console cannot know its tenant. */

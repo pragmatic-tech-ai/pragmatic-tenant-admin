@@ -1,4 +1,4 @@
-import { SerialRuns, RecordSlot, type IRecordMap, OwnerResetTime, TenantOwner, type OwnedTenant } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { SerialRuns, RecordSlot, type IRecordMap, OwnerResetTime, TenantOwner, type OwnedTenant } from './tenant-plane/index.js'
 
 /**
  * What the follower ends: every session of a principal, console and desktop, with its open sockets and desktop relays

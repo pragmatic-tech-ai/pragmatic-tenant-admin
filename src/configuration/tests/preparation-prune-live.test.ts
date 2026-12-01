@@ -4,7 +4,7 @@ import { ComponentDescriptorBuilder, SettingType, type ComponentDescriptor } fro
 import { AppliedConfiguration, AppliedConfigurationCodec, AppliedConfigurationEntries, ApplyTarget, InMemoryConfigurationRepository } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import { ComponentImageLabel, OciRegistryClient, type OciFetch, type OciRequestInit } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { ConfigurationTarget, type IComponentDescriptorSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationTarget, type IComponentDescriptorSource } from '../../tenant-plane/index.js'
 import { ConfigMapWriteLock } from '../config-map-write-lock.js'
 import { ConfigurationPreparer } from '../configuration-preparer.js'
 import { ImageComponentDigests, type IRegistryClients } from '../image-component-digests.js'

@@ -1,6 +1,6 @@
 import { AppliedConfigurationCodec, AppliedConfigurationEntries, AppliedConfigurationKeys, ConfigurationPreparationStatus, type AppliedConfiguration, type ApplyTarget, type IAppliedConfigMap } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeContentType, KubeResourceCatalog, type KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ComponentConfigurationMounts, ConfigurationApplyResult, type IConfigurationApplier } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ComponentConfigurationMounts, ConfigurationApplyResult, type IConfigurationApplier } from '../tenant-plane/index.js'
 import { ConfigMapWriteLock } from './config-map-write-lock.js'
 import type { IApplyPreparation } from './configuration-preparer.js'
 import type { ConsoleSelfApply } from './console-self-apply.js'

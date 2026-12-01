@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, it } from 'node:test'
-import { TenantApiEndpoint, TenantAdminCapabilities, type TenantProfileDto, HiveBackend, InfraMode, type HiveRecord, type TenantRecord, type TenantSession } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantApiEndpoint, TenantAdminCapabilities, type TenantProfileDto, HiveBackend, InfraMode, type HiveRecord, type TenantRecord, type TenantSession } from '../tenant-plane/index.js'
 import { SeededTenantDirectory } from '../tenant-api/seeded-tenant-directory.js'
 import { ResRecorder } from './res-recorder.js'
 import { TenantApiDispatch } from './tenant-test-sessions.js'

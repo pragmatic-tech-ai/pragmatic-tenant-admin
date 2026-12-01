@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { RolloutStandaloneError, RolloutUnavailableCode, RolloutUnavailableError } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { RolloutStandaloneError, RolloutUnavailableCode, RolloutUnavailableError } from '../tenant-plane/index.js'
 import { EngineComposition } from '../engine-composition.js'
 import { EngineEnv, EngineMode } from '../engine-mode.js'
 import { EngineRolloutClient } from '../tenant-api/engine-rollout-client.js'

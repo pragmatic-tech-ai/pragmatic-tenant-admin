@@ -1,4 +1,4 @@
-import type { IdpConnection, IIdpService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import type { IdpConnection, IIdpService } from './tenant-plane/index.js'
 
 /**
  * The IdP service of a tenant admin that was given no IdP (no PRAGMATIC_IDP_* injection, so outside a provisioned console

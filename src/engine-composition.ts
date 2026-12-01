@@ -1,6 +1,6 @@
 import { PgSession } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { PostgresPoolFactory } from '@pragmatic-tech-ai/pragmatic-realm-custom'
-import { EnvironmentRealmSecrets, K8sManifestBuilder, type EngineEnvironment, type IIdpService, type IngressTls, type TenantRecord } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { EnvironmentRealmSecrets, K8sManifestBuilder, type EngineEnvironment, type IIdpService, type IngressTls, type TenantRecord } from './tenant-plane/index.js'
 import type { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import { IngressTlsCopies } from './ingress-tls-copies.js'
 import type { ICertificateCopies } from './intents/console-certificate-renewal.js'

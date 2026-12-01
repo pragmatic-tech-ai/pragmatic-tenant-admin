@@ -1,4 +1,4 @@
-import { type EnvironmentRecord, EnvironmentEndpoints, EnvironmentUnreachableError, type EnvironmentUrlsLease, type IEnvironmentReach, EnvServerSeedSource, K8sManifestBuilder } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type EnvironmentRecord, EnvironmentEndpoints, EnvironmentUnreachableError, type EnvironmentUrlsLease, type IEnvironmentReach, EnvServerSeedSource, K8sManifestBuilder } from './tenant-plane/index.js'
 import type { IKubectl } from '@pragmatic-tech-ai/pragmatic-kube'
 
 /**

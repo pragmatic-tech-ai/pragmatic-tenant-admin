@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SeededTenantDirectory } from '../tenant-api/seeded-tenant-directory.js'
-import { HiveBackend, InfraMode, type HiveRecord, type TenantRecord } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { HiveBackend, InfraMode, type HiveRecord, type TenantRecord } from '../tenant-plane/index.js'
 
 class SeedFixture
 {

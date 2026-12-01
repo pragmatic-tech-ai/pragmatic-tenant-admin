@@ -1,4 +1,4 @@
-import { type ManifestRecord, type HiveRolloutStatus, type LedgerAction, RolloutAdoptionRefusedError, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { type ManifestRecord, type HiveRolloutStatus, type LedgerAction, RolloutAdoptionRefusedError, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient } from '../tenant-plane/index.js'
 
 /**
  * The tenant-admin container's rollout seam over the hive-initiated agent channel: reads the adoptable versions and the

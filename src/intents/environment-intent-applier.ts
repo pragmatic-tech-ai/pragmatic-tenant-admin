@@ -4,7 +4,7 @@ import {
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
 import {
     EnvironmentExistsError, EnvStatus, Template, TemplateCatalog, type EnvironmentRecord, type IEnvironmentService, type IRecordMap,
-} from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+} from '../tenant-plane/index.js'
 
 /** Renews the console's ingress certificate; false when the certificate is not the engine's own (the operator's Secret). */
 export interface IConsoleCertificateRenewal

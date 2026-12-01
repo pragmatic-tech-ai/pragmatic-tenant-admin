@@ -2,7 +2,7 @@ import { HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTabl
 import {
     IntentChoice, IntentDecisionCall, IntentDecisionRefusal, IntentInternalLink, ProtocolDecodeError, ProtocolNames, RealmSubject, type KeptIntentView,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
-import { TenantRoles, TenantSessionClaims, type TenantSession } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantRoles, TenantSessionClaims, type TenantSession } from '../tenant-plane/index.js'
 import { HiveIntentsClientError, type IHiveIntentsAgent } from './hive-intents-client.js'
 
 /**

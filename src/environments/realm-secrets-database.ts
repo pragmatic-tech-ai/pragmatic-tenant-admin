@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { ISqlSession } from '@pragmatic-tech-ai/todl'
 import { CustomRealmSecrets, PgSession, RealmSecretsGrant, RealmSecretsOption, RealmSecretsProvisioning, RealmSecretsSettings, WorkloadContext } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { PostgresPoolFactory } from '@pragmatic-tech-ai/pragmatic-realm-custom'
-import type { EnvironmentRealmSecretsMaterial, IEnvironmentRealmSecretsMaterial } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import type { EnvironmentRealmSecretsMaterial, IEnvironmentRealmSecretsMaterial } from '../tenant-plane/index.js'
 import { EngineEnv } from '../engine-mode.js'
 import { HivePostgresProvisioner, type IProvisionWait, TimerProvisionWait } from './hive-postgres-provisioner.js'
 

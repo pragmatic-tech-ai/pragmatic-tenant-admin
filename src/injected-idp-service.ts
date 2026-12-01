@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { TenantAdminEnv, type IdpConnection, type IIdpService } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { TenantAdminEnv, type IdpConnection, type IIdpService } from './tenant-plane/index.js'
 
 export interface InjectedIdpConfig
 {

@@ -1,7 +1,7 @@
 import type { ComponentDeclaration } from '@pragmatic-tech-ai/pragmatic-component'
 import { ApplyTarget, ComponentStartConfiguration, ConfigurationStartError, ConfigurationStartReason, RealmSecretsDirectory, type ComponentStartReport, type IStartProcess, type SecretStoreDirectory } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { HttpsKubeTransport, InClusterServiceAccount, KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
-import { K8sManifestBuilder, TenantAdminEnv } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { K8sManifestBuilder, TenantAdminEnv } from '../tenant-plane/index.js'
 import { TenantAdminComponent } from '../tenant-admin-component.js'
 import { ConsoleSelfApply } from './console-self-apply.js'
 

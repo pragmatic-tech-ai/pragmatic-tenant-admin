@@ -6,7 +6,7 @@ import {
     ConfigurationScope, InMemoryConfigurationRepository,
 } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { KubeApiClient, KubeMethod } from '@pragmatic-tech-ai/pragmatic-kube'
-import { ConfigurationPreparationOutcome, ConfigurationTarget, type IComponentDescriptorSource } from '@pragmatic-tech-ai/pragmatic-tenant-plane'
+import { ConfigurationPreparationOutcome, ConfigurationTarget, type IComponentDescriptorSource } from '../../tenant-plane/index.js'
 import { ConfigMapWriteLock } from '../config-map-write-lock.js'
 import { ConfigurationPreparer, PreparationResult } from '../configuration-preparer.js'
 import { PreparationSchedule } from '../preparation-schedule.js'
