@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { InClusterEnvironmentRuntime, InClusterOperationFailedError } from '../in-cluster-environment-runtime.js'
-import { EnvironmentHiveDatabase, EnvironmentWorkloadFactory, WorkloadServerDatabases, type EngineEnvironment, type EnvironmentWorkload } from '../environment-workload.js'
+import { EnvironmentEngineMissingError, EnvironmentHiveDatabase, EnvironmentWorkloadFactory, type EngineEnvironment, type EnvironmentWorkload } from '../environment-workload.js'
 import { EnvironmentHiveDatabaseSecret, HiveDatabaseUnavailableError, type IEnvironmentDatabaseProvisioner } from '../environment-database-provisioner.js'
 import { K8sManifestBuilder } from '../k8s-manifest-builder.js'
 import type { EnvironmentPlacement } from '../environment-placement.js'
@@ -41,7 +41,7 @@ class EngineFixture
 
     public static Workload(): EnvironmentWorkload
     {
-        return EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, undefined, EngineFixture.Engine)
+        return EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, EngineFixture.Engine)
     }
 }
 
@@ -58,7 +58,7 @@ describe('EngineEnvironment through the image proxy (C3.5)', () =>
     it('Build keeps the pinned refs and carries the proxy host; the orchestrator moves it after verification', () =>
     {
         const engine: EngineEnvironment = { ...EngineFixture.Engine, ImageRegistry: Proxy }
-        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, undefined, engine)
+        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, engine)
         assert.equal(workload.image, EngineFixture.Engine.ServerImage, 'the platform-pinned ref, so the verifier sees what it pinned')
         assert.equal(workload.appDeployment?.unpackImage, EngineFixture.Engine.UiUnpackImage)
         assert.equal(workload.imageRegistry, Proxy)
@@ -71,22 +71,20 @@ describe('EngineEnvironment through the image proxy (C3.5)', () =>
 
     it('without a proxy the engine environment keeps its release images and still lists the optional pull secret', () =>
     {
-        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, undefined, EngineFixture.Engine)
+        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, EngineFixture.Engine)
         assert.equal(workload.image, EngineFixture.Engine.ServerImage)
         assert.deepEqual(Deployment(workload).spec.template.spec.imagePullSecrets, [{ name: 'pragmatic-registry' }])
     })
 
-    it('the push path (no engine) lists no pull secret and rewrites nothing', () =>
+    it('without the engine environment configuration no workload is built (the push path is retired)', () =>
     {
-        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive())
-        assert.equal(workload.imagePullSecretName, undefined)
-        assert.equal(Deployment(workload).spec.template.spec.imagePullSecrets, undefined)
+        assert.throws(() => EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, undefined), EnvironmentEngineMissingError)
     })
 
     it('only ghcr.io images move; an image of another registry and a dev tag are left as they are', () =>
     {
         const engine: EngineEnvironment = { ServerImage: 'registry.example/mirror/pragmatic-env-server@sha256:' + 'a'.repeat(64), UiUnpackImage: 'pragmatic-ui-unpack:dev', ImageRegistry: Proxy }
-        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, undefined, engine)
+        const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, engine)
         assert.equal(workload.image, engine.ServerImage)
         assert.equal(workload.appDeployment?.unpackImage, 'pragmatic-ui-unpack:dev')
         assert.equal(EnvironmentWorkloadFactory.ThroughProxy(engine.ServerImage, Proxy), engine.ServerImage)
@@ -175,7 +173,7 @@ describe('an engine environment', () =>
         assert.equal(w.image, EngineFixture.Engine.ServerImage)
         assert.equal(w.appDeployment?.unpackImage, EngineFixture.Engine.UiUnpackImage)
         assert.deepEqual(w.serverDatabase, { UrlSecretName: 'sales-eu-database' })
-        assert.equal(WorkloadServerDatabases.IsSidecar(w.serverDatabase), false)
+        assert.ok(!('image' in w.serverDatabase))
         assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(w), [EngineFixture.Engine.ServerImage, EngineFixture.Engine.UiUnpackImage])
     })
 
@@ -193,18 +191,17 @@ describe('an engine environment', () =>
         assert.equal(items.some(i => i.kind === 'ConfigMap' && i.metadata.name === 'sales-eu-postgres'), false, 'no sidecar applications file')
     })
 
-    it('names the chart IngressClass on a federated environment, or none for the default class; the push path keeps nginx', () =>
+    it('names the chart IngressClass on a federated environment, or none for the default class', () =>
     {
         const federated = { ...EngineFixture.Env(), idpBaseDomain: 'acme.example' }
-        const ingressOf = (engine: EngineEnvironment | undefined) =>
+        const ingressOf = (engine: EngineEnvironment) =>
         {
-            const w = EnvironmentWorkloadFactory.From(federated, EngineFixture.Hive(), undefined, undefined, engine)
+            const w = EnvironmentWorkloadFactory.From(federated, EngineFixture.Hive(), undefined, engine)
             return (JSON.parse(new K8sManifestBuilder().Render(w)).items as any[]).find(i => i.kind === 'Ingress')
         }
         assert.equal(ingressOf({ ...EngineFixture.Engine, IngressClass: 'traefik' }).spec.ingressClassName, 'traefik')
         assert.equal('ingressClassName' in ingressOf(EngineFixture.Engine).spec, false, 'the default class')
         assert.equal('ingressClassName' in ingressOf({ ...EngineFixture.Engine, IngressClass: '' }).spec, false)
-        assert.equal(ingressOf(undefined).spec.ingressClassName, 'nginx')
     })
 
     it('one URL form for every role on the hive Postgres', () =>

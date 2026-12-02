@@ -67,11 +67,10 @@ class OrchestratorFixture
     public static readonly NsPath = '/api/v1/namespaces/pragmatic-env-a'
     public static readonly BindingsPath = '/apis/rbac.authorization.k8s.io/v1/namespaces/pragmatic-env-a/rolebindings'
     public static readonly Ref = 'reg:5000/srv:1'
-    public static readonly DatabaseRef = 'reg:5000/pragmatic-postgres:local'
 
     public static Workload(ingressTls?: IngressTls): EnvironmentWorkload
     {
-        const w: EnvironmentWorkload = { environmentName: 'a', environmentId: 'a-id', hiveId: OrchestratorFixture.Hive, image: 'srv:1', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { image: 'pragmatic-postgres:local', secretName: 'a-postgres' } }
+        const w: EnvironmentWorkload = { environmentName: 'a', environmentId: 'a-id', hiveId: OrchestratorFixture.Hive, image: 'srv:1', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { UrlSecretName: 'a-database' } }
         if (ingressTls !== undefined)
         {
             w.federation = { baseDomain: 'example.test', caSecretName: 'pragmatic-env-a-idp-ca', ingressTls }
@@ -79,7 +78,7 @@ class OrchestratorFixture
         return w
     }
 
-    public static Make(verified: string[] = [OrchestratorFixture.Ref, OrchestratorFixture.DatabaseRef]): { t: FakeKubeTransport; clock: ImmediateClock; o: InClusterHiveOrchestrator }
+    public static Make(verified: string[] = [OrchestratorFixture.Ref]): { t: FakeKubeTransport; clock: ImmediateClock; o: InClusterHiveOrchestrator }
     {
         const t = new FakeKubeTransport()
         const clock = new ImmediateClock()
@@ -134,7 +133,7 @@ test('a verifier pinned to the ghcr ref admits a proxied workload and the manife
 {
     const Ghcr = 'ghcr.io/pragmatic-tech-ai/pragmatic-env-server@sha256:' + 'a'.repeat(64)
     const Proxy = 'registry.pragmatic-tech.ai/pragmatic-tech-ai/pragmatic-env-server@sha256:' + 'a'.repeat(64)
-    const { t, o } = OrchestratorFixture.Make([Ghcr, OrchestratorFixture.DatabaseRef])
+    const { t, o } = OrchestratorFixture.Make([Ghcr])
     await o.Apply({ ...OrchestratorFixture.Workload(), image: Ghcr, imageRegistry: 'registry.pragmatic-tech.ai' })
     const bodies = t.Calls.map(c => c.body ?? '')
     assert.ok(bodies.some(b => b.includes(Proxy)), 'the rendered manifest pulls through the proxy')
@@ -143,7 +142,7 @@ test('a verifier pinned to the ghcr ref admits a proxied workload and the manife
 
 test('a proxy host does not widen the allow-list: an unpinned ref is still refused', async () =>
 {
-    const { o } = OrchestratorFixture.Make([OrchestratorFixture.DatabaseRef])
+    const { o } = OrchestratorFixture.Make([])
     await assert.rejects(o.Apply({ ...OrchestratorFixture.Workload(), image: 'ghcr.io/x/y@sha256:' + 'c'.repeat(64), imageRegistry: 'registry.pragmatic-tech.ai' }), ImageVerificationError)
 })
 
@@ -269,27 +268,26 @@ test('Apply verifies the UI unpack image too and renders it from the hive regist
             manifestDigest: 'sha256:' + 'a'.repeat(64), trustSecretName: 'a-ui-trust', trustKeyRef: 'root-1', unpackImage: 'pragmatic-ui-unpack:dev',
         },
     }
-    const refused = OrchestratorFixture.Make([OrchestratorFixture.Ref, OrchestratorFixture.DatabaseRef])
+    const refused = OrchestratorFixture.Make([OrchestratorFixture.Ref])
     await assert.rejects(refused.o.Apply(w), (e: unknown) => e instanceof ImageVerificationError && e.ImageRef === unpack)
     assert.deepEqual(refused.t.Calls, [])
-    const { t, o } = OrchestratorFixture.Make([OrchestratorFixture.Ref, OrchestratorFixture.DatabaseRef, unpack])
+    const { t, o } = OrchestratorFixture.Make([OrchestratorFixture.Ref, unpack])
     await o.Apply(w)
     const deployment = t.Calls.find(c => c.method === KubeMethod.Patch && c.path.split('?')[0].endsWith('/deployments/pragmatic-env-a-server'))
     const init = OrchestratorFixture.Body(deployment).spec.template.spec.initContainers.find((c: { name: string }) => c.name === 'ui-unpack')
     assert.equal(init.image, unpack)
 })
 
-test('Apply verifies the server database sidecar image and renders it from the hive registry', async () =>
+test('Apply renders only the server container (no database sidecar image) from the hive registry', async () =>
 {
-    const refused = OrchestratorFixture.Make([OrchestratorFixture.Ref])
-    await assert.rejects(refused.o.Apply(OrchestratorFixture.Workload()), (e: unknown) =>
-        e instanceof ImageVerificationError && e.ImageRef === OrchestratorFixture.DatabaseRef)
+    const refused = OrchestratorFixture.Make([])
+    await assert.rejects(refused.o.Apply(OrchestratorFixture.Workload()), (e: unknown) => e instanceof ImageVerificationError && e.ImageRef === OrchestratorFixture.Ref)
     assert.deepEqual(refused.t.Calls, [])
     const { t, o } = OrchestratorFixture.Make()
     await o.Apply(OrchestratorFixture.Workload())
     const deployment = t.Calls.find(c => c.method === KubeMethod.Patch && c.path.split('?')[0].endsWith('/deployments/pragmatic-env-a-server'))
     const containers = OrchestratorFixture.Body(deployment).spec.template.spec.containers as { name: string; image: string }[]
-    assert.deepEqual(containers.map(c => c.image), [OrchestratorFixture.Ref, OrchestratorFixture.DatabaseRef])
+    assert.deepEqual(containers.map(c => c.image), [OrchestratorFixture.Ref])
 })
 
 test('Apply refuses an image the platform did not verify', async () =>
@@ -431,7 +429,7 @@ class PullSecretFixture
 
     public static Pinned(): string[]
     {
-        return [OrchestratorFixture.Ref, OrchestratorFixture.DatabaseRef]
+        return [OrchestratorFixture.Ref]
     }
 }
 

@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { K8sManifestBuilder, type K8sObject } from './k8s-manifest-builder.js'
 import type { IKubectl } from '@pragmatic-tech-ai/pragmatic-kube'
-import { EnvironmentDatabaseSecret } from './environment-workload.js'
 
 interface EnvSecretEntry
 {
@@ -164,27 +163,6 @@ export class EnvServerSeedSource
             [EnvServerSeedSource.DataKey]: { [trustKeyRef + EnvServerSeedSource.PublicKeySuffix]: publicKeyPem.toString(EnvServerSeedSource.Base64) },
         }
         await kubectl.Apply(JSON.stringify(secret))
-    }
-
-    /**
-     * Mints the env server's database Secret (`<env>-postgres`, EnvironmentDatabaseSecret) at most once: when it already exists
-     * it is left exactly as it is (never overwritten, never rotated: its Postgres was initialised with those passwords). The
-     * write is a create-only IKubectl.Create, atomic on the API server, so of two concurrent bring-ups exactly one mints and the
-     * other's AlreadyExists counts as kept (the Find first only spares the usual case a mint and a refused write). A create
-     * writes no last-applied annotation, so the values go only to kubectl. Answers whether this call minted.
-     */
-    public static async EnsureServerDatabase(kubectl: IKubectl, environmentName: string): Promise<boolean>
-    {
-        const name = EnvironmentDatabaseSecret.NameOf(environmentName)
-        const namespace = K8sManifestBuilder.NamespaceOf(environmentName)
-        if (await kubectl.Find(namespace, EnvServerSeedSource.SecretResourcePrefix + name) !== undefined)
-        {
-            return false
-        }
-        const set = new EnvServerSecretSet(namespace)
-        set.Add(name, EnvironmentDatabaseSecret.Mint())
-        const [secret] = set.RenderManifest()
-        return kubectl.Create(JSON.stringify(secret))
     }
 
     /** Name of the environment ConfigMap: `<env>-environment`. */

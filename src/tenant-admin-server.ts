@@ -405,7 +405,7 @@ export class TenantAdminServer
         const inCluster = account === undefined ? undefined : TenantAdminServer.InClusterOrchestrationOf(account, directory, verifier)
         const orchestrators = inCluster === undefined ? new HiveOrchestratorFactory() : new HiveOrchestratorFactory(undefined, dataRoot, inCluster)
         // A chart-installed engine runs environments on the release's images and the hive's one Postgres.
-        const placement = new EnvironmentPlacement(directory, cfg.ingressTls, undefined, engine.Environment)
+        const placement = new EnvironmentPlacement(directory, cfg.ingressTls, engine.Environment)
         const databases = await engine.OpenProvisioner()
         const reach = inCluster === undefined ? undefined : new InClusterEnvironmentReach(orchestrators.For(TenantAdminServer.FirstHiveOf(directory)).Kubectl)
         // No PlatformImageSigner here, deliberately: the platform signing key's private half never ships into a hive, so

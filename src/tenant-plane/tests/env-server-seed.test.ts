@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EnvServerSeedSource, EnvServerSecretSet, SeedTooLargeError } from '../env-server-seed.js'
 import { K8sManifestBuilder } from '../k8s-manifest-builder.js'
-import { EnvironmentDatabaseSecret } from '../environment-workload.js'
 import type { IKubectl } from '@pragmatic-tech-ai/pragmatic-kube'
 
 class Fixture
@@ -66,7 +65,7 @@ describe('EnvServerSeedSource', () =>
         assert.match(refName, /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/)
         assert.ok(secretNames.includes(refName))
         assert.ok(!secretNames.includes(Fixture.DbRef))
-        const workload = { environmentName: Fixture.Env, environmentId: 'env-1', hiveId: 'h', image: 'i', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { image: 'pragmatic-postgres:local', secretName: 'acme-postgres' }, database: { image: 'postgres:16', user: 'u', database: 'd', passwordRef: Fixture.DbRef } }
+        const workload = { environmentName: Fixture.Env, environmentId: 'env-1', hiveId: 'h', image: 'i', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { UrlSecretName: 'acme-database' }, database: { image: 'postgres:16', user: 'u', database: 'd', passwordRef: Fixture.DbRef } }
         const sts = (JSON.parse(new K8sManifestBuilder().Render(workload)).items as any[]).find(i => i.kind === 'StatefulSet')
         const refd = sts.spec.template.spec.containers[0].env.find((e: any) => e.valueFrom).valueFrom.secretKeyRef.name
         assert.equal(refd, refName)
@@ -95,7 +94,7 @@ describe('EnvServerSeedSource', () =>
         assert.deepEqual(Object.keys(cm.data as Record<string, string>), ['environments.json'])
         assert.equal((cm.data as Record<string, string>)['environments.json'], Fixture.Environments)
         assert.ok(!JSON.stringify(cm).includes('SENTINEL'))
-        const workload = { environmentName: Fixture.Env, environmentId: 'env-1', hiveId: 'h', image: 'i', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { image: 'pragmatic-postgres:local', secretName: 'acme-postgres' } }
+        const workload = { environmentName: Fixture.Env, environmentId: 'env-1', hiveId: 'h', image: 'i', serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { UrlSecretName: 'acme-database' } }
         const deployment = (JSON.parse(new K8sManifestBuilder().Render(workload)).items as any[]).find(i => i.kind === 'Deployment')
         const env = deployment.spec.template.spec.containers[0].env as { name: string; value?: string }[]
         assert.ok(env.some(e => e.name === 'PRAGMATIC_ENVIRONMENTS_FILE' && e.value!.endsWith('/environments.json')))
@@ -317,62 +316,4 @@ it('ApplyUiTrust applies a Secret with exactly one <ref>.pub key (never a privat
     assert.deepEqual(Object.keys(secret.data), ['hive-root.pub'])
     assert.equal(secret.data['hive-root.pub'], Buffer.from('PEMDATA').toString('base64'))
     assert.ok(!Object.keys(secret.data).some(k => k.endsWith('.key')))
-})
-
-/** A cluster's Secrets in memory with the API server's semantics: Find yields first (so concurrent callers interleave), a
- *  create adds only an absent object (atomic), an apply replaces. */
-class RacingSecretKubectl
-{
-    public readonly Secrets = new Map<string, string>()
-    public Writes = 0
-
-    public async Find(namespace: string, resource: string): Promise<string | undefined>
-    {
-        await new Promise<void>(resolve => setImmediate(resolve))
-        return this.Secrets.get(namespace + ' ' + resource)
-    }
-
-    public async Create(manifestJson: string): Promise<boolean>
-    {
-        const key = RacingSecretKubectl.KeyOf(manifestJson)
-        if (this.Secrets.has(key))
-        {
-            return false
-        }
-        this.Writes++
-        this.Secrets.set(key, manifestJson)
-        return true
-    }
-
-    public async ApplyServerSide(manifestJson: string): Promise<void>
-    {
-        this.Writes++
-        this.Secrets.set(RacingSecretKubectl.KeyOf(manifestJson), manifestJson)
-    }
-
-    private static KeyOf(manifestJson: string): string
-    {
-        const item = JSON.parse(manifestJson) as { metadata: { name: string; namespace: string } }
-        return item.metadata.namespace + ' secret/' + item.metadata.name
-    }
-}
-
-describe('EnvServerSeedSource.EnsureServerDatabase', () =>
-{
-    it('two concurrent bring-ups mint the database Secret once and both see the same Secret', async () =>
-    {
-        const kubectl = new RacingSecretKubectl()
-        const results = await Promise.all([
-            EnvServerSeedSource.EnsureServerDatabase(kubectl as unknown as IKubectl, Fixture.Env),
-            EnvServerSeedSource.EnsureServerDatabase(kubectl as unknown as IKubectl, Fixture.Env),
-        ])
-        assert.deepEqual([...results].sort(), [false, true], 'exactly one call mints')
-        assert.equal(kubectl.Writes, 1, 'the loser never overwrites the winner')
-        const namespace = K8sManifestBuilder.NamespaceOf(Fixture.Env)
-        const resource = 'secret/' + EnvironmentDatabaseSecret.NameOf(Fixture.Env)
-        const first = await kubectl.Find(namespace, resource)
-        assert.ok(first !== undefined)
-        assert.equal(await EnvServerSeedSource.EnsureServerDatabase(kubectl as unknown as IKubectl, Fixture.Env), false)
-        assert.equal(await kubectl.Find(namespace, resource), first)
-    })
 })

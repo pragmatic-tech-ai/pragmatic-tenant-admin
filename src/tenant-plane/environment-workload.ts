@@ -17,28 +17,13 @@ export type WorkloadDatabase = {
 }
 
 /**
- * The env server's own Postgres (every record it keeps lives there): the pragmatic-postgres image run beside the server in its
- * pod (reachable on the pod's loopback only), its data in the environment's data claim, and the Secret (in the environment
- * namespace) holding the superuser password, the server role's password and the server's database URL (keys
- * EnvironmentDatabaseSecret.*). Not the template's data-source database (WorkloadDatabase).
- */
-export type WorkloadSidecarDatabase = {
-    /** Mapped to the hive's registry, verified and signed exactly like the server `image` (EnvironmentWorkloadFactory.ImagesOf). */
-    image: string
-    secretName: string
-}
-
-/**
  * The hive's one `pragmatic-postgres` (a chart-installed management engine, C3.2): the console provisions the environment's
  * database and role on it (IEnvironmentDatabaseProvisioner) and the server reads its URL from this Secret's `database-url`
- * in the environment namespace (EnvironmentHiveDatabase). No sidecar runs in the server's pod.
+ * in the environment namespace (EnvironmentHiveDatabase). The only form an environment takes: no sidecar runs in the server's pod.
  */
-export type WorkloadHiveDatabase = {
+export type WorkloadServerDatabase = {
     UrlSecretName: string
 }
-
-/** Where the env server stores: its own sidecar (the push path, until C5.3) or the hive's Postgres (the engine chart). */
-export type WorkloadServerDatabase = WorkloadSidecarDatabase | WorkloadHiveDatabase
 
 /** What a chart-installed engine runs every environment with: the release's server and unpacker images, by digest, and its IngressClass. */
 export type EngineEnvironment = {
@@ -54,19 +39,6 @@ export type EngineEnvironment = {
      * Undefined: the images as named.
      */
     ImageRegistry?: string
-}
-
-/** Narrows a WorkloadServerDatabase. */
-export class WorkloadServerDatabases
-{
-    private constructor()
-    {
-    }
-
-    public static IsSidecar(database: WorkloadServerDatabase): database is WorkloadSidecarDatabase
-    {
-        return (database as WorkloadSidecarDatabase).image !== undefined
-    }
 }
 
 /**
@@ -138,69 +110,6 @@ export class EnvironmentHiveDatabase
     }
 }
 
-/** The keys of an environment's server database Secret and what its Postgres creates: the one home of their names. */
-export class EnvironmentDatabaseSecret
-{
-    public static readonly SuperuserKey = 'superuser'
-    public static readonly PasswordKey = 'password'
-    public static readonly UrlKey = 'database-url'
-    /** The application (the env server's component name), database and role its Postgres creates. */
-    public static readonly Application = 'pragmatic-env-server'
-    public static readonly Database = 'env_server'
-    public static readonly Role = 'env_server'
-    public static readonly Host = '127.0.0.1'
-    public static readonly Port = 5432
-    /** The pragmatic-postgres image a development cluster runs (docker/postgres, loaded into kind), as the IdP's. */
-    public static readonly DevImage = 'pragmatic-postgres:local'
-    private static readonly NameSuffix = '-postgres'
-    private static readonly UrlScheme = 'postgres://'
-    private static readonly UserSeparator = ':'
-    private static readonly HostSeparator = '@'
-    private static readonly PathSeparator = '/'
-    private static readonly Space = ' '
-    private static readonly PasswordBytes = 24
-    private static readonly PasswordEncoding = 'base64url'
-    private static readonly Utf8 = 'utf8'
-
-    /** The environment's server database Secret (`<env>-postgres`, like `<env>-env-secrets`); also its applications ConfigMap. */
-    public static NameOf(environmentName: string): string
-    {
-        return environmentName + EnvironmentDatabaseSecret.NameSuffix
-    }
-
-    /** The env server's database URL for a role password (on the loopback its Postgres shares with it). */
-    public static UrlOf(password: string): string
-    {
-        const S = EnvironmentDatabaseSecret
-        return S.UrlScheme + S.Role + S.UserSeparator + encodeURIComponent(password) + S.HostSeparator + S.Host + S.UserSeparator + String(S.Port) + S.PathSeparator + S.Database
-    }
-
-    /** The pragmatic-postgres applications.conf line. */
-    public static ApplicationsLine(): string
-    {
-        const S = EnvironmentDatabaseSecret
-        return [S.Application, S.Database, S.Role].join(S.Space)
-    }
-
-    /** A random database password (URL-safe, so the URL needs no escaping). */
-    public static NewPassword(): string
-    {
-        return randomBytes(EnvironmentDatabaseSecret.PasswordBytes).toString(EnvironmentDatabaseSecret.PasswordEncoding)
-    }
-
-    /** Fresh Secret data: a superuser password, the server role's password and the URL that carries it. */
-    public static Mint(): Map<string, Buffer>
-    {
-        const S = EnvironmentDatabaseSecret
-        const password = S.NewPassword()
-        return new Map<string, Buffer>([
-            [S.SuperuserKey, Buffer.from(S.NewPassword(), S.Utf8)],
-            [S.PasswordKey, Buffer.from(password, S.Utf8)],
-            [S.UrlKey, Buffer.from(S.UrlOf(password), S.Utf8)],
-        ])
-    }
-}
-
 /** The IngressClass an environment's Ingress names: `Name`, or none (the cluster's default class) when Name is undefined. */
 export type IngressClassChoice = { Name: string | undefined }
 
@@ -256,6 +165,23 @@ export type EnvironmentWorkload = {
     imageRegistry?: string
 }
 
+/**
+ * An environment can only be scheduled by a chart-installed engine: its server and unpacker images and its database come from
+ * the engine's environment configuration. Without it there is nothing to run the environment with, and no fallback (the
+ * per-environment Postgres sidecar is retired).
+ */
+export class EnvironmentEngineMissingError extends Error
+{
+    private static readonly MessagePrefix = 'No engine environment configuration (PRAGMATIC_TENANT_ADMIN_ENV_SERVER_IMAGE and _UI_UNPACK_IMAGE): cannot schedule environment '
+    private static readonly ErrorName = 'EnvironmentEngineMissingError'
+
+    public constructor(environmentName: string)
+    {
+        super(EnvironmentEngineMissingError.MessagePrefix + environmentName)
+        this.name = EnvironmentEngineMissingError.ErrorName
+    }
+}
+
 export class EnvironmentWorkloadFactory
 {
     /** The pull secret of the platform's image proxy the hive agent keeps in every environment namespace (C3.5). */
@@ -263,10 +189,6 @@ export class EnvironmentWorkloadFactory
     /** The registry the release images name. */
     public static readonly ReleaseHost = 'ghcr.io'
     private static readonly HostSeparator = '/'
-    /** The env server image every environment runs, named like each container repository's dev build (`<app>:dev`). */
-    public static readonly ServerImage = 'pragmatic-env-server:dev'
-    /** The UI unpack image an app deployment's init container runs, named like the server image (a hive-local dev build). */
-    public static readonly UiUnpackImage = 'pragmatic-ui-unpack:dev'
     private static readonly DatabaseImage = 'postgres:16'
     /** The env server's container + Service port. */
     public static readonly ServerPort = 8080
@@ -277,11 +199,15 @@ export class EnvironmentWorkloadFactory
 
     /**
      * Database presence follows the real template definition (TemplateCatalog.Resolve), so it cannot drift from the docker model.
-     * `serverDatabaseImage` is the pragmatic-postgres image of the server's sidecar: a released platform passes its release's
-     * image, a development box keeps EnvironmentDatabaseSecret.DevImage (loaded into kind like the server's dev image).
+     * The workload always runs on a chart-installed engine's images and stores on the hive's Postgres (the `<env>-database` URL
+     * Secret); `engine` is required: its absence refuses (EnvironmentEngineMissingError) rather than falling back.
      */
-    public static From(record: EnvironmentRecord, hive: HiveRecord, ingressTls?: IngressTls, serverDatabaseImage: string = EnvironmentDatabaseSecret.DevImage, engine?: EngineEnvironment): EnvironmentWorkload
+    public static From(record: EnvironmentRecord, hive: HiveRecord, ingressTls: IngressTls | undefined, engine: EngineEnvironment | undefined): EnvironmentWorkload
     {
+        if (engine === undefined)
+        {
+            throw new EnvironmentEngineMissingError(record.name)
+        }
         const type = record.type ?? TemplateCatalog.DefaultTypeFor(record.template)
         const def = TemplateCatalog.Resolve(record.template, record.name, record.hostPort as number, type, true).def
         const secretRefs = [def.environmentId + BundleBuilder.AdminSecretSuffix]
@@ -289,23 +215,18 @@ export class EnvironmentWorkloadFactory
             environmentName: record.name,
             environmentId: def.environmentId,
             hiveId: hive.id,
-            image: engine?.ServerImage ?? EnvironmentWorkloadFactory.ServerImage,
+            image: engine.ServerImage,
             serverPort: EnvironmentWorkloadFactory.ServerPort,
             env: { [EnvironmentWorkloadFactory.PortEnvKey]: String(EnvironmentWorkloadFactory.ServerPort) },
             secretRefs,
-            // A chart-installed engine stores every environment on the hive's Postgres; the push path keeps its sidecar.
-            serverDatabase: engine === undefined
-                ? { image: serverDatabaseImage, secretName: EnvironmentDatabaseSecret.NameOf(record.name) }
-                : { UrlSecretName: EnvironmentHiveDatabase.SecretNameOf(record.name) },
+            // Every environment stores on the hive's Postgres, its URL read from the console-written Secret.
+            serverDatabase: { UrlSecretName: EnvironmentHiveDatabase.SecretNameOf(record.name) },
+            imagePullSecretName: EnvironmentWorkloadFactory.PullSecretName,
+            imageRegistry: engine.ImageRegistry,
         }
-        if (engine?.RealmSecrets !== undefined)
+        if (engine.RealmSecrets !== undefined)
         {
             workload.realmSecrets = engine.RealmSecrets
-        }
-        if (engine !== undefined)
-        {
-            workload.imagePullSecretName = EnvironmentWorkloadFactory.PullSecretName
-            workload.imageRegistry = engine.ImageRegistry
         }
         if (def.database)
         {
@@ -321,10 +242,7 @@ export class EnvironmentWorkloadFactory
         if (record.idpBaseDomain !== undefined)
         {
             workload.federation = { baseDomain: record.idpBaseDomain, caSecretName: EnvServerSeedSource.IdpCaSecretNameOf(record.name) }
-            if (engine !== undefined)
-            {
-                workload.federation.ingressClass = { Name: engine.IngressClass === '' ? undefined : engine.IngressClass }
-            }
+            workload.federation.ingressClass = { Name: engine.IngressClass === '' ? undefined : engine.IngressClass }
             if (ingressTls !== undefined)
             {
                 workload.federation.ingressTls = ingressTls
@@ -341,7 +259,7 @@ export class EnvironmentWorkloadFactory
                 manifestDigest: record.appDeployment.manifestDigest,
                 trustSecretName: EnvServerSeedSource.UiTrustSecretNameOf(record.name),
                 trustKeyRef: hive.trustRootRef ?? EnvironmentWorkloadFactory.NoTrustKeyRef,
-                unpackImage: engine?.UiUnpackImage ?? EnvironmentWorkloadFactory.UiUnpackImage,
+                unpackImage: engine.UiUnpackImage,
             }
         }
         return workload
@@ -356,16 +274,12 @@ export class EnvironmentWorkloadFactory
     }
 
     /**
-     * Every image the workload's pod runs from the platform: the server, its pragmatic-postgres sidecar (when it has one) and, with an app
+     * Every image the workload's pod runs from the platform: the server and, with an app
      * deployment, the UI unpacker. Each is mapped to the hive's registry, verified, signed and (on kind) loaded alike.
      */
     public static ImagesOf(workload: EnvironmentWorkload): string[]
     {
         const images = [workload.image]
-        if (WorkloadServerDatabases.IsSidecar(workload.serverDatabase))
-        {
-            images.push(workload.serverDatabase.image)
-        }
         if (workload.appDeployment !== undefined)
         {
             images.push(workload.appDeployment.unpackImage)
@@ -377,10 +291,7 @@ export class EnvironmentWorkloadFactory
     public static async WithImages(workload: EnvironmentWorkload, map: (image: string) => Promise<string>): Promise<EnvironmentWorkload>
     {
         const image = await map(workload.image)
-        const serverDatabase: WorkloadServerDatabase = WorkloadServerDatabases.IsSidecar(workload.serverDatabase)
-            ? { ...workload.serverDatabase, image: await map(workload.serverDatabase.image) }
-            : workload.serverDatabase
-        const mapped: EnvironmentWorkload = { ...workload, image, serverDatabase }
+        const mapped: EnvironmentWorkload = { ...workload, image }
         if (workload.appDeployment !== undefined)
         {
             mapped.appDeployment = { ...workload.appDeployment, unpackImage: await map(workload.appDeployment.unpackImage) }

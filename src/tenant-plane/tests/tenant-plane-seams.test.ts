@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import { describe, it } from 'node:test'
 import type { IEnvironmentService } from '../environment-service-contract.js'
 import { EnvironmentPlacement } from '../environment-placement.js'
-import { EnvironmentDatabaseSecret, type WorkloadSidecarDatabase } from '../environment-workload.js'
+import { EnvironmentEngineMissingError, type EngineEnvironment } from '../environment-workload.js'
 import { HivePlacementError } from '../hive-placement-error.js'
 import type { ManifestRecord } from '../manifest-record.js'
 import type { HiveRolloutStatus } from '../tenant-api/rollout-status.js'
@@ -256,15 +256,17 @@ describe('tenant plane depends on narrow seams', () =>
 
     it('EnvironmentPlacement validates ownership against an ITenantDirectory-only fake', () =>
     {
-        const placement = new EnvironmentPlacement(Kit.Directory())
+        const placement = new EnvironmentPlacement(Kit.Directory(), undefined, { ServerImage: 'pragmatic-env-server:dev', UiUnpackImage: 'pragmatic-ui-unpack:dev' })
         assert.equal(placement.WorkloadFor(Kit.Env()).hiveId, Kit.Hive)
         assert.throws(() => placement.WorkloadFor({ ...Kit.Env(), tenantId: Kit.OtherTenant }), HivePlacementError)
     })
 
-    it('EnvironmentPlacement gives every workload the server database image it was built with (default: the dev image)', () =>
+    it('EnvironmentPlacement builds every workload on the engine environment and refuses without it', () =>
     {
-        const release = 'ghcr.io/pragmatic-tech-ai/pragmatic-postgres@sha256:' + 'c'.repeat(64)
-        assert.equal((new EnvironmentPlacement(Kit.Directory()).WorkloadFor(Kit.Env()).serverDatabase as WorkloadSidecarDatabase).image, EnvironmentDatabaseSecret.DevImage)
-        assert.equal((new EnvironmentPlacement(Kit.Directory(), undefined, release).WorkloadFor(Kit.Env()).serverDatabase as WorkloadSidecarDatabase).image, release)
+        const engine: EngineEnvironment = { ServerImage: 'pragmatic-env-server:dev', UiUnpackImage: 'pragmatic-ui-unpack:dev' }
+        const workload = new EnvironmentPlacement(Kit.Directory(), undefined, engine).WorkloadFor(Kit.Env())
+        assert.equal(workload.image, engine.ServerImage)
+        assert.ok(!('image' in workload.serverDatabase), 'the hive-database URL-secret form, never a sidecar')
+        assert.throws(() => new EnvironmentPlacement(Kit.Directory()).WorkloadFor(Kit.Env()), EnvironmentEngineMissingError)
     })
 })

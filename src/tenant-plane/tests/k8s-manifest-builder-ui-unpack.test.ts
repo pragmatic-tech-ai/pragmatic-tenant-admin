@@ -21,7 +21,7 @@ class Fixture
             serverPort: 8080,
             env: { PRAGMATIC_PORT: '8080' },
             secretRefs: [],
-            serverDatabase: { image: 'pragmatic-postgres:local', secretName: 'dev1-postgres' },
+            serverDatabase: { UrlSecretName: 'dev1-database' },
         }
         if (withApp)
         {

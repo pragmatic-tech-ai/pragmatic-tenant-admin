@@ -71,7 +71,7 @@ class RealmFixture
 
     public static Server(realm?: EnvironmentRealmSecrets): { container: any; volumes: any[]; pod: any; items: any[] }
     {
-        const workload = EnvironmentWorkloadFactory.From(RealmFixture.Env(), RealmFixture.Hive(), undefined, undefined, RealmFixture.Engine(realm))
+        const workload = EnvironmentWorkloadFactory.From(RealmFixture.Env(), RealmFixture.Hive(), undefined, RealmFixture.Engine(realm))
         const items = JSON.parse(new K8sManifestBuilder().Render(workload)).items as any[]
         const deployment = items.find(i => i.kind === 'Deployment')
         return { container: deployment.spec.template.spec.containers[0], volumes: deployment.spec.template.spec.volumes, pod: deployment.spec.template.spec, items }
@@ -151,9 +151,8 @@ describe('EnvironmentRealmSecrets', () =>
         assert.equal(EnvironmentRealmSecrets.TokenDirectory + '/' + EnvironmentRealmSecrets.TokenFileName, EnvironmentRealmSecrets.TokenFile)
     })
 
-    it('the environment role of the console may manage that account, the pushed console role as the chart role', () =>
+    it('the hive labels of an environment workload are the hive label helper values', () =>
     {
-        assert.ok(K8sManifestBuilder.EnvCoreResources.includes('serviceaccounts'))
         assert.deepEqual(K8sManifestBuilder.HiveLabelsOf('hive-1'), HiveLabels.Of('hive-1'))
     })
 
@@ -250,7 +249,7 @@ describe('EnvironmentRealmSecrets', () =>
         const realm = EnvironmentRealmSecrets.FromEnvironment(RealmFixture.Custom(), new CountingMaterial())!
         const orchestrator = { Kubectl: kubectl, Apply: async () => undefined } as unknown as IHiveOrchestrator
         const orchestrators = { For: () => orchestrator } as unknown as HiveOrchestratorFactory
-        const workload = EnvironmentWorkloadFactory.From(RealmFixture.Env(), RealmFixture.Hive(), undefined, undefined, RealmFixture.Engine(realm))
+        const workload = EnvironmentWorkloadFactory.From(RealmFixture.Env(), RealmFixture.Hive(), undefined, RealmFixture.Engine(realm))
         const placement = { WorkloadFor: () => workload } as unknown as EnvironmentPlacement
         const directory = { GetHive: () => RealmFixture.Hive() } as unknown as ITenantDirectory
         const provisioner: IEnvironmentDatabaseProvisioner = { Ensure: async () => undefined, Drop: async () => undefined }

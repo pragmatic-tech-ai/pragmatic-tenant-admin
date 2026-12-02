@@ -81,7 +81,7 @@ class Fixture
 
     public static Workload(withDb: boolean): EnvironmentWorkload
     {
-        const w: EnvironmentWorkload = { environmentName: 'dev1', environmentId: 'dev1-id', hiveId: 'h', image: 'srv:1', serverPort: 8080, env: {}, secretRefs: ['s'], serverDatabase: { image: 'pragmatic-postgres:local', secretName: 'dev1-postgres' } }
+        const w: EnvironmentWorkload = { environmentName: 'dev1', environmentId: 'dev1-id', hiveId: 'h', image: 'srv:1', serverPort: 8080, env: {}, secretRefs: ['s'], serverDatabase: { UrlSecretName: 'dev1-database' } }
         if (withDb)
         {
             w.database = { image: 'postgres:16', user: 'u', database: 'd', passwordRef: 'p' }
@@ -158,22 +158,14 @@ describe('KubectlHiveOrchestrator', () =>
         }
     })
 
-    it('Apply verifies the effective server and server-database images and the manifest carries them', async () =>
+    it('Apply verifies the effective server image and the manifest carries it', async () =>
     {
         const { k, v, o } = Fixture.Make('localhost:5000/')
         await o.Apply(Fixture.Workload(true))
-        assert.deepEqual(v.verified, [['localhost:5000/srv:1', Fixture.Trust], ['localhost:5000/pragmatic-postgres:local', Fixture.Trust]])
+        assert.deepEqual(v.verified, [['localhost:5000/srv:1', Fixture.Trust]])
         const w = Fixture.Workload(true)
-        const expected = { ...w, image: 'localhost:5000/srv:1', serverDatabase: { ...w.serverDatabase, image: 'localhost:5000/pragmatic-postgres:local' } }
+        const expected = { ...w, image: 'localhost:5000/srv:1' }
         assert.deepEqual(k.calls, [Fixture.FindNamespace, ['Apply', new K8sManifestBuilder().Render(expected)]])
-    })
-
-    it('Apply never reaches kubectl when the server-database image fails verification', async () =>
-    {
-        const { k, v, o } = Fixture.Make('localhost:5000/')
-        v.rejectRef = 'localhost:5000/pragmatic-postgres:local'
-        await assert.rejects(o.Apply(Fixture.Workload(false)), /unverified localhost:5000\/pragmatic-postgres:local/)
-        assert.deepEqual(k.calls, [])
     })
 
     it('Apply verifies the UI unpack image too and the manifest carries every effective image', async () =>
@@ -181,8 +173,8 @@ describe('KubectlHiveOrchestrator', () =>
         const { k, v, o } = Fixture.Make('localhost:5000/')
         const w = Fixture.WithApp(Fixture.Workload(false))
         await o.Apply(w)
-        assert.deepEqual(v.verified, [['localhost:5000/srv:1', Fixture.Trust], ['localhost:5000/pragmatic-postgres:local', Fixture.Trust], ['localhost:5000/unpack:1', Fixture.Trust]])
-        const expected = { ...w, image: 'localhost:5000/srv:1', serverDatabase: { ...w.serverDatabase, image: 'localhost:5000/pragmatic-postgres:local' }, appDeployment: { ...w.appDeployment!, unpackImage: 'localhost:5000/unpack:1' } }
+        assert.deepEqual(v.verified, [['localhost:5000/srv:1', Fixture.Trust], ['localhost:5000/unpack:1', Fixture.Trust]])
+        const expected = { ...w, image: 'localhost:5000/srv:1', appDeployment: { ...w.appDeployment!, unpackImage: 'localhost:5000/unpack:1' } }
         assert.deepEqual(k.calls, [Fixture.FindNamespace, ['Apply', new K8sManifestBuilder().Render(expected)]])
     })
 

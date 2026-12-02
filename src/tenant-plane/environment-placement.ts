@@ -18,14 +18,13 @@ export class EnvironmentNotPlacedError extends Error
 }
 
 /**
- * Binds an environment to its hive: validates tenant ownership, then builds the schedulable workload. `serverDatabaseImage` is
- * the pragmatic-postgres image every environment's server database sidecar runs (a released platform's release image;
- * omitted: the development image, EnvironmentDatabaseSecret.DevImage). `engine` (a chart-installed management engine) runs every
- * environment on the release's images and the hive's one Postgres instead (no sidecar).
+ * Binds an environment to its hive: validates tenant ownership, then builds the schedulable workload. `engine` (a chart-installed
+ * management engine) runs every environment on the release's images and the hive's one Postgres; without it no workload can be
+ * built (EnvironmentEngineMissingError).
  */
 export class EnvironmentPlacement
 {
-    public constructor(private readonly directory: ITenantDirectory, private readonly ingressTls?: IngressTls, private readonly serverDatabaseImage?: string, private readonly engine?: EngineEnvironment)
+    public constructor(private readonly directory: ITenantDirectory, private readonly ingressTls?: IngressTls, private readonly engine?: EngineEnvironment)
     {
     }
 
@@ -40,6 +39,6 @@ export class EnvironmentPlacement
         {
             HivePlacementError.Assert(hive, record.tenantId, record.hiveId)
         }
-        return EnvironmentWorkloadFactory.From(record, hive!, this.ingressTls, this.serverDatabaseImage, this.engine)
+        return EnvironmentWorkloadFactory.From(record, hive!, this.ingressTls, this.engine)
     }
 }
