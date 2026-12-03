@@ -28,9 +28,9 @@ EXPECTED=(
     "$APP_ROOT/dist/bin/pragmatic-tenant-admind.js"
     "$APP_ROOT/dist/bin/pragmatic-tenant-admin-import.js"
     "$APP_ROOT/tenant-portal/dist/index.html"
-    "$APP_ROOT/node_modules/@pragmatic-tech-ai/pragmatic-tenant-plane/templates"
-    "$APP_ROOT/node_modules/@pragmatic-tech-ai/pragmatic-tenant-plane/environments/sample-apps"
-    "$APP_ROOT/node_modules/@pragmatic-tech-ai/pragmatic-tenant-plane/environments/demo/seed"
+    "$APP_ROOT/dist/tenant-plane/assets/templates"
+    "$APP_ROOT/dist/tenant-plane/assets/environments/sample-apps"
+    "$APP_ROOT/dist/tenant-plane/assets/environments/demo/seed"
     "/pragmatic/component.json"
 )
 for path in "${EXPECTED[@]}"; do
