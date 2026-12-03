@@ -12,7 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@pragmatic-tech-ai/mural": "^0.67.2",
+    "@pragmatic-tech-ai/mural": "^0.68.0",
     "@pragmatic-tech-ai/pragmatic-app-shell": "^0.22.3",
     "@pragmatic-tech-ai/todl-runtime": "^0.7.1"
   },
