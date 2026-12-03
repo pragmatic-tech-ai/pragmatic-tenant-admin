@@ -1,6 +1,6 @@
 {
   "name": "@pragmatic-tech-ai/pragmatic-tenant-admin",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "private": true,
   "description": "The tenant admin console (pragmatic-tenant-admind): the console that ships into a client hive, with its tenant portal.",
   "license": "Apache-2.0",
@@ -34,7 +34,7 @@
     "@pragmatic-tech-ai/pragmatic-protocol": "^0.14.0",
     "@pragmatic-tech-ai/pragmatic-realm-adapters": "^0.28.0",
     "@pragmatic-tech-ai/pragmatic-realm-custom": "^0.28.0",
-    "@pragmatic-tech-ai/pragmatic-release-toolkit": "^0.28.0",
+    "@pragmatic-tech-ai/pragmatic-release-toolkit": "^0.31.0",
     "@pragmatic-tech-ai/todl": "^0.66.6",
     "@pragmatic-tech-ai/todl-runtime": "^0.7.1",
     "ws": "^8.18.0"
