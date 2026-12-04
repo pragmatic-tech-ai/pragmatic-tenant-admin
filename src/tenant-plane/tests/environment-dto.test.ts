@@ -5,9 +5,6 @@ import { EnvStatus, EnvType, Template, type EnvironmentRecord } from '../environ
 
 class DtoFixture
 {
-    public static readonly Repo = 't/northwind'
-    public static readonly ArtifactTag = 'northwind-1.0.0'
-    public static readonly Digest = 'sha256:DEADBEEF-SENTINEL'
     public static readonly BaseDomain = 'apps.example.com'
 
     public static Plain(): EnvironmentRecord
@@ -28,35 +25,14 @@ class DtoFixture
         return {
             ...DtoFixture.Plain(),
             idpBaseDomain: DtoFixture.BaseDomain,
-            appDeployment: {
-                appName: 'northwind',
-                appVersion: '1.0.0',
-                repo: DtoFixture.Repo,
-                artifactTag: DtoFixture.ArtifactTag,
-                manifestDigest: DtoFixture.Digest
-            }
         }
     }
 }
 
-test('ToDto exposes uiBundle identity and idpBaseDomain', () =>
+test('ToDto exposes idpBaseDomain', () =>
 {
     const dto = EnvironmentDtoMapper.ToDto(DtoFixture.Full())
-    assert.deepEqual(dto.uiBundle, { appName: 'northwind', appVersion: '1.0.0' })
     assert.equal(dto.idpBaseDomain, DtoFixture.BaseDomain)
-})
-
-test('ToDto never leaks registry coordinates', () =>
-{
-    const wire = JSON.stringify(EnvironmentDtoMapper.ToDto(DtoFixture.Full()))
-    assert.ok(!wire.includes(DtoFixture.Repo))
-    assert.ok(!wire.includes(DtoFixture.ArtifactTag))
-    assert.ok(!wire.includes(DtoFixture.Digest))
-})
-
-test('ToDto omits uiBundle without appDeployment', () =>
-{
-    assert.equal(EnvironmentDtoMapper.ToDto(DtoFixture.Plain()).uiBundle, undefined)
 })
 
 test('ToDto omits idpBaseDomain when unset', () =>

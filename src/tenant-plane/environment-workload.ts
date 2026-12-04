@@ -4,7 +4,6 @@ import type { EnvironmentRecord } from './environment-record.js'
 import type { HiveRecord } from './platform-records.js'
 import { EnvServerSeedSource } from './env-server-seed.js'
 import type { EnvironmentRealmSecrets } from './environment-realm-secrets.js'
-import { InClusterRegistry } from './in-cluster-registry.js'
 import type { IngressTls } from './ingress-tls.js'
 import { TemplateCatalog } from './template-catalog.js'
 
@@ -25,10 +24,9 @@ export type WorkloadServerDatabase = {
     UrlSecretName: string
 }
 
-/** What a chart-installed engine runs every environment with: the release's server and unpacker images, by digest, and its IngressClass. */
+/** What a chart-installed engine runs every environment with: the release's env-server image, by digest, and its IngressClass. */
 export type EngineEnvironment = {
     ServerImage: string
-    UiUnpackImage: string
     /** The chart's `ingress.className`; undefined: the cluster's default class. */
     IngressClass?: string
     /** The realm's secrets home the environments' servers read `secret:realm/...` from (2.5); undefined: none (file only). */
@@ -124,21 +122,6 @@ export type WorkloadFederation = {
     ingressClass?: IngressClassChoice
 }
 
-/** The app artifact an environment's pod pulls and verifies: registry coordinates, pinned digest, and the trust Secret/key it verifies against. */
-export type WorkloadAppDeployment = {
-    appName: string
-    appVersion: string
-    registryPullBase: string
-    repo: string
-    artifactTag: string
-    manifestDigest: string
-    trustSecretName: string
-    /** The hive's trust-root reference; empty when the hive has none (the actuator enforces presence). */
-    trustKeyRef: string
-    /** The image the `ui-unpack` init container runs (pragmatic-ui-unpack, by its ENTRYPOINT); mapped and verified like `image`. */
-    unpackImage: string
-}
-
 /** Backend-neutral description of what to run for one environment. Carries secret names, never values. */
 export type EnvironmentWorkload = {
     environmentName: string
@@ -153,7 +136,6 @@ export type EnvironmentWorkload = {
     serverDatabase: WorkloadServerDatabase
     database?: WorkloadDatabase
     federation?: WorkloadFederation
-    appDeployment?: WorkloadAppDeployment
     /** The realm's secrets home the server reads through (the option's settings, a projected token or the custom mounts). */
     realmSecrets?: EnvironmentRealmSecrets
     /** The Secret the pod lists as its image pull secret (optional: absent in the namespace is fine); set for a chart-installed engine's environments. */
@@ -172,7 +154,7 @@ export type EnvironmentWorkload = {
  */
 export class EnvironmentEngineMissingError extends Error
 {
-    private static readonly MessagePrefix = 'No engine environment configuration (PRAGMATIC_TENANT_ADMIN_ENV_SERVER_IMAGE and _UI_UNPACK_IMAGE): cannot schedule environment '
+    private static readonly MessagePrefix = 'No engine environment configuration (PRAGMATIC_TENANT_ADMIN_ENV_SERVER_IMAGE): cannot schedule environment '
     private static readonly ErrorName = 'EnvironmentEngineMissingError'
 
     public constructor(environmentName: string)
@@ -192,9 +174,6 @@ export class EnvironmentWorkloadFactory
     private static readonly DatabaseImage = 'postgres:16'
     /** The env server's container + Service port. */
     public static readonly ServerPort = 8080
-    private static readonly NoTrustKeyRef = ''
-    /** The in-cluster registry is plain HTTP; the pod-side client needs an absolute URL base. */
-    private static readonly HttpScheme = 'http://'
     private static readonly PortEnvKey = 'PRAGMATIC_PORT'
 
     /**
@@ -248,20 +227,6 @@ export class EnvironmentWorkloadFactory
                 workload.federation.ingressTls = ingressTls
             }
         }
-        if (record.appDeployment !== undefined)
-        {
-            workload.appDeployment = {
-                appName: record.appDeployment.appName,
-                appVersion: record.appDeployment.appVersion,
-                registryPullBase: EnvironmentWorkloadFactory.HttpScheme + InClusterRegistry.PullBase(),
-                repo: record.appDeployment.repo,
-                artifactTag: record.appDeployment.artifactTag,
-                manifestDigest: record.appDeployment.manifestDigest,
-                trustSecretName: EnvServerSeedSource.UiTrustSecretNameOf(record.name),
-                trustKeyRef: hive.trustRootRef ?? EnvironmentWorkloadFactory.NoTrustKeyRef,
-                unpackImage: engine.UiUnpackImage,
-            }
-        }
         return workload
     }
 
@@ -274,28 +239,18 @@ export class EnvironmentWorkloadFactory
     }
 
     /**
-     * Every image the workload's pod runs from the platform: the server and, with an app
-     * deployment, the UI unpacker. Each is mapped to the hive's registry, verified, signed and (on kind) loaded alike.
+     * Every image the workload's pod runs from the platform: the env server. Mapped to the hive's registry,
+     * verified, signed and (on kind) loaded alike.
      */
     public static ImagesOf(workload: EnvironmentWorkload): string[]
     {
-        const images = [workload.image]
-        if (workload.appDeployment !== undefined)
-        {
-            images.push(workload.appDeployment.unpackImage)
-        }
-        return images
+        return [workload.image]
     }
 
     /** The workload with every platform image (ImagesOf) replaced by `map(image)`, in ImagesOf's order. */
     public static async WithImages(workload: EnvironmentWorkload, map: (image: string) => Promise<string>): Promise<EnvironmentWorkload>
     {
         const image = await map(workload.image)
-        const mapped: EnvironmentWorkload = { ...workload, image }
-        if (workload.appDeployment !== undefined)
-        {
-            mapped.appDeployment = { ...workload.appDeployment, unpackImage: await map(workload.appDeployment.unpackImage) }
-        }
-        return mapped
+        return { ...workload, image }
     }
 }

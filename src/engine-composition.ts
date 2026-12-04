@@ -16,7 +16,9 @@ import { MountedRealmSecretsMaterial } from './environments/realm-secrets-databa
 export class EngineComposition implements ICertificateCopies
 {
     private static readonly ApplicationName = 'pragmatic-tenant-admin-provisioner'
-    private static readonly PartialImages = 'the engine chart sets both PRAGMATIC_TENANT_ADMIN_ENV_SERVER_IMAGE and PRAGMATIC_TENANT_ADMIN_UI_UNPACK_IMAGE, or neither'
+    /** The retired signed-UI-artifact / in-cluster route env: present at start -> refuse naming it, never silently ignore (C5.3 Review-Focus-1). */
+    private static readonly RetiredUnpackVar = 'PRAGMATIC_TENANT_ADMIN_UI_UNPACK_IMAGE'
+    private static readonly RetiredUnpackMessage = 'PRAGMATIC_TENANT_ADMIN_UI_UNPACK_IMAGE is retired: the signed-UI-artifact / in-cluster route is removed and env-server Publish is the only UI route; unset it from the engine configuration'
 
     private session: PgSession | undefined
     private seeder: InitialOwnerSeeder | undefined
@@ -33,16 +35,15 @@ export class EngineComposition implements ICertificateCopies
     public static From(env: NodeJS.ProcessEnv): EngineComposition
     {
         const E = EngineEnv
-        const server = E.OptionalOf(env, E.EnvServerImage)
-        const unpack = E.OptionalOf(env, E.UiUnpackImage)
-        if ((server === undefined) !== (unpack === undefined))
+        if (E.OptionalOf(env, EngineComposition.RetiredUnpackVar) !== undefined)
         {
-            throw new Error(EngineComposition.PartialImages)
+            throw new Error(EngineComposition.RetiredUnpackMessage)
         }
+        const server = E.OptionalOf(env, E.EnvServerImage)
         // The realm's secrets home the environments' servers read through (2.5): the option and identifiers the chart gives
         // this console, and for the custom home the reader material the console copies into each environment namespace.
         const realmSecrets = EnvironmentRealmSecrets.FromEnvironment(env, MountedRealmSecretsMaterial.FromEnvironment(env))
-        const environment = server !== undefined && unpack !== undefined ? { ServerImage: server, UiUnpackImage: unpack, IngressClass: E.OptionalOf(env, E.IngressClass), ImageRegistry: E.OptionalOf(env, E.ImageRegistry), RealmSecrets: realmSecrets } : undefined
+        const environment = server !== undefined ? { ServerImage: server, IngressClass: E.OptionalOf(env, E.IngressClass), ImageRegistry: E.OptionalOf(env, E.ImageRegistry), RealmSecrets: realmSecrets } : undefined
         return new EngineComposition(E.ModeOf(env), environment, E.OptionalOf(env, E.HivePostgresUrlFile), E.OptionalOf(env, E.OwnerInitialDir))
     }
 

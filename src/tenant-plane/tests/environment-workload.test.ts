@@ -1,10 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { ComponentTermination } from '@pragmatic-tech-ai/pragmatic-configuration'
-import { OciRegistryClient } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
 import { EnvironmentEngineMissingError, EnvironmentHiveDatabase, EnvironmentWorkloadFactory, type EngineEnvironment } from '../environment-workload.js'
 import { K8sManifestBuilder } from '../k8s-manifest-builder.js'
-import { InClusterRegistry } from '../in-cluster-registry.js'
 import { EnvServerSeedSource } from '../env-server-seed.js'
 import { EnvStatus, EnvType, Template, type EnvironmentRecord } from '../environment-record.js'
 import { HiveBackend, InfraMode, type HiveRecord } from '../platform-records.js'
@@ -17,18 +15,7 @@ class WorkloadFixture
     public static readonly Image = 'pragmatic-env-server:dev'
     public static readonly DbImage = 'postgres:16'
     public static readonly ServerPort = 8080
-    public static readonly AppName = 'crm'
-    public static readonly AppVersion = '1.2.3'
-    public static readonly TrustRef = 'trust-root-1'
-    public static readonly NoTrustKeyRef = ''
-    public static readonly HttpScheme = 'http://'
-    public static readonly UiTrustSecret = 'e1-ui-trust'
-    public static readonly Engine: EngineEnvironment = { ServerImage: 'pragmatic-env-server:dev', UiUnpackImage: 'pragmatic-ui-unpack:dev' }
-
-    public static App()
-    {
-        return { appName: WorkloadFixture.AppName, appVersion: WorkloadFixture.AppVersion, repo: 'apps/crm', artifactTag: 'v1.2.3', manifestDigest: 'sha256:abc' }
-    }
+    public static readonly Engine: EngineEnvironment = { ServerImage: 'pragmatic-env-server:dev' }
 
     public static Hive(): HiveRecord
     {
@@ -98,44 +85,9 @@ describe('EnvironmentWorkloadFactory', () =>
         assert.equal(w.federation, undefined)
     })
 
-    it('maps record.appDeployment into the workload with registry base, trust secret and trust key', () =>
-    {
-        const app = WorkloadFixture.App()
-        const rec = { ...WorkloadFixture.Env(Template.DevBlank, EnvType.Development), appDeployment: app }
-        const hive = { ...WorkloadFixture.Hive(), trustRootRef: WorkloadFixture.TrustRef }
-        const w = EnvironmentWorkloadFactory.From(rec, hive, undefined, WorkloadFixture.Engine)
-        assert.deepEqual(w.appDeployment, {
-            ...app,
-            registryPullBase: WorkloadFixture.HttpScheme + InClusterRegistry.PullBase(),
-            trustSecretName: EnvServerSeedSource.UiTrustSecretNameOf(WorkloadFixture.EnvName),
-            trustKeyRef: WorkloadFixture.TrustRef,
-            unpackImage: WorkloadFixture.Engine.UiUnpackImage,
-        })
-        assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(w), [w.image, WorkloadFixture.Engine.UiUnpackImage])
-        assert.equal(EnvServerSeedSource.UiTrustSecretNameOf(WorkloadFixture.EnvName), WorkloadFixture.UiTrustSecret)
-    })
-
-    it('registryPullBase is an absolute http URL a pod-side OciRegistryClient can use', () =>
-    {
-        const rec = { ...WorkloadFixture.Env(Template.DevBlank, EnvType.Development), appDeployment: WorkloadFixture.App() }
-        const w = EnvironmentWorkloadFactory.From(rec, WorkloadFixture.Hive(), undefined, WorkloadFixture.Engine)
-        const base = w.appDeployment!.registryPullBase
-        assert.ok(base.startsWith(WorkloadFixture.HttpScheme))
-        assert.equal(new URL(base + '/v2/').protocol, 'http:')
-        assert.doesNotThrow(() => new OciRegistryClient(base))
-    })
-
-    it('falls back to the empty trust key ref when the hive has no trustRootRef', () =>
-    {
-        const rec = { ...WorkloadFixture.Env(Template.DevBlank, EnvType.Development), appDeployment: WorkloadFixture.App() }
-        const w = EnvironmentWorkloadFactory.From(rec, WorkloadFixture.Hive(), undefined, WorkloadFixture.Engine)
-        assert.equal(w.appDeployment!.trustKeyRef, WorkloadFixture.NoTrustKeyRef)
-    })
-
-    it('has no appDeployment when the record has none', () =>
+    it('lists only the env-server image (the signed-UI-artifact route is retired)', () =>
     {
         const w = EnvironmentWorkloadFactory.From(WorkloadFixture.Env(Template.DevBlank, EnvType.Development), WorkloadFixture.Hive(), undefined, WorkloadFixture.Engine)
-        assert.equal(w.appDeployment, undefined)
         assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(w), [w.image])
     })
 
@@ -159,8 +111,7 @@ describe('EnvironmentWorkloadFactory', () =>
 
     it('WithImages maps every platform image, in ImagesOf order, and nothing else', async () =>
     {
-        const rec = { ...WorkloadFixture.Env(Template.DevBlank, EnvType.Development), appDeployment: WorkloadFixture.App() }
-        const w = EnvironmentWorkloadFactory.From(rec, WorkloadFixture.Hive(), undefined, WorkloadFixture.Engine)
+        const w = EnvironmentWorkloadFactory.From(WorkloadFixture.Env(Template.DevBlank, EnvType.Development), WorkloadFixture.Hive(), undefined, WorkloadFixture.Engine)
         const seen: string[] = []
         const mapped = await EnvironmentWorkloadFactory.WithImages(w, async image =>
         {
@@ -169,7 +120,7 @@ describe('EnvironmentWorkloadFactory', () =>
         })
         assert.deepEqual(seen, EnvironmentWorkloadFactory.ImagesOf(w))
         assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(mapped), EnvironmentWorkloadFactory.ImagesOf(w).map(i => 'reg/' + i))
-        assert.deepEqual({ ...mapped, image: w.image, serverDatabase: w.serverDatabase, appDeployment: w.appDeployment }, w)
+        assert.deepEqual({ ...mapped, image: w.image, serverDatabase: w.serverDatabase }, w)
         assert.equal(w.image, WorkloadFixture.Engine.ServerImage, 'the input workload is not changed')
     })
 })

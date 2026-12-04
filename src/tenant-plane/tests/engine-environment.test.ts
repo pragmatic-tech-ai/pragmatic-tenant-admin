@@ -19,7 +19,6 @@ class EngineFixture
     public static readonly EnvName = 'sales-eu'
     public static readonly Engine: EngineEnvironment = {
         ServerImage: 'ghcr.io/pragmatic-tech-ai/pragmatic-env-server@sha256:' + 'a'.repeat(64),
-        UiUnpackImage: 'ghcr.io/pragmatic-tech-ai/pragmatic-ui-unpack@sha256:' + 'b'.repeat(64),
     }
 
     public static Hive(): HiveRecord
@@ -35,7 +34,6 @@ class EngineFixture
         return {
             name: EngineFixture.EnvName, type: EnvType.Runtime, template: Template.RuntimePostgres, environmentId: 't1', hiveId: 'hive-1', hostPort: 8081,
             containerName: 'c', volumeName: 'v', bundleDir: 'b', createdAt: '2026-11-24T00:00:00Z', status: EnvStatus.Running,
-            appDeployment: { appName: 'crm', appVersion: '1.0.0', repo: 'apps/crm', artifactTag: 'v1', manifestDigest: 'sha256:abc' },
         }
     }
 
@@ -60,10 +58,8 @@ describe('EngineEnvironment through the image proxy (C3.5)', () =>
         const engine: EngineEnvironment = { ...EngineFixture.Engine, ImageRegistry: Proxy }
         const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, engine)
         assert.equal(workload.image, EngineFixture.Engine.ServerImage, 'the platform-pinned ref, so the verifier sees what it pinned')
-        assert.equal(workload.appDeployment?.unpackImage, EngineFixture.Engine.UiUnpackImage)
         assert.equal(workload.imageRegistry, Proxy)
         assert.equal(EnvironmentWorkloadFactory.ThroughProxy(workload.image, workload.imageRegistry), Proxy + '/pragmatic-tech-ai/pragmatic-env-server@sha256:' + 'a'.repeat(64), 'the digest is the release digest, only the host moves')
-        assert.equal(EnvironmentWorkloadFactory.ThroughProxy(workload.appDeployment?.unpackImage ?? '', workload.imageRegistry), Proxy + '/pragmatic-tech-ai/pragmatic-ui-unpack@sha256:' + 'b'.repeat(64))
         const pod = Deployment(workload).spec.template.spec
         assert.deepEqual(pod.imagePullSecrets, [{ name: 'pragmatic-registry' }])
         assert.equal(pod.containers[0]?.image, workload.image)
@@ -83,12 +79,10 @@ describe('EngineEnvironment through the image proxy (C3.5)', () =>
 
     it('only ghcr.io images move; an image of another registry and a dev tag are left as they are', () =>
     {
-        const engine: EngineEnvironment = { ServerImage: 'registry.example/mirror/pragmatic-env-server@sha256:' + 'a'.repeat(64), UiUnpackImage: 'pragmatic-ui-unpack:dev', ImageRegistry: Proxy }
+        const engine: EngineEnvironment = { ServerImage: 'registry.example/mirror/pragmatic-env-server@sha256:' + 'a'.repeat(64), ImageRegistry: Proxy }
         const workload = EnvironmentWorkloadFactory.From(EngineFixture.Env(), EngineFixture.Hive(), undefined, engine)
         assert.equal(workload.image, engine.ServerImage)
-        assert.equal(workload.appDeployment?.unpackImage, 'pragmatic-ui-unpack:dev')
         assert.equal(EnvironmentWorkloadFactory.ThroughProxy(engine.ServerImage, Proxy), engine.ServerImage)
-        assert.equal(EnvironmentWorkloadFactory.ThroughProxy('pragmatic-ui-unpack:dev', Proxy), 'pragmatic-ui-unpack:dev')
     })
 })
 
@@ -171,10 +165,9 @@ describe('an engine environment', () =>
     {
         const w = EngineFixture.Workload()
         assert.equal(w.image, EngineFixture.Engine.ServerImage)
-        assert.equal(w.appDeployment?.unpackImage, EngineFixture.Engine.UiUnpackImage)
         assert.deepEqual(w.serverDatabase, { UrlSecretName: 'sales-eu-database' })
         assert.ok(!('image' in w.serverDatabase))
-        assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(w), [EngineFixture.Engine.ServerImage, EngineFixture.Engine.UiUnpackImage])
+        assert.deepEqual(EnvironmentWorkloadFactory.ImagesOf(w), [EngineFixture.Engine.ServerImage])
     })
 
     it('an engine environment references its database secret and has no sidecar', () =>

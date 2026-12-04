@@ -54,7 +54,6 @@ class SigningFixture
     public static readonly EnvName = 'dev1'
     public static readonly EnvId = 'dev1-id'
     public static readonly ServerImage = 'pragmatic-env-server:dev'
-    public static readonly UnpackImage = 'pragmatic-ui-unpack:dev'
     public static readonly Registry = 'reg.local:5000'
     public static readonly Slash = '/'
     public static readonly ApplyRefused = 'apply refused (the test stops here)'
@@ -67,31 +66,22 @@ class SigningFixture
         createdAt: SigningFixture.CreatedAt,
     }
 
-    public static Workload(withApp: boolean): EnvironmentWorkload
+    public static Workload(): EnvironmentWorkload
     {
-        const workload: EnvironmentWorkload = {
+        return {
             environmentName: SigningFixture.EnvName, environmentId: SigningFixture.EnvId, hiveId: SigningFixture.HiveId, image: SigningFixture.ServerImage,
             serverPort: 8080, env: {}, secretRefs: [], serverDatabase: { UrlSecretName: 'dev1-database' },
         }
-        if (withApp)
-        {
-            workload.appDeployment = {
-                appName: 'crm', appVersion: '1.0.0', registryPullBase: 'http://reg:5000', repo: 'apps/crm', artifactTag: 'v1',
-                manifestDigest: 'sha256:' + 'a'.repeat(64), trustSecretName: 'dev1-ui-trust', trustKeyRef: 'root-1',
-                unpackImage: SigningFixture.UnpackImage,
-            }
-        }
-        return workload
     }
 
     /** Brings the environment up until its orchestrator's Apply (which refuses, so nothing else runs); answers what was signed. */
-    public static async SignedOnBringUp(withApp: boolean): Promise<string[]>
+    public static async SignedOnBringUp(): Promise<string[]>
     {
         const signer = new RecordingSigner()
         const refusing = new RefusingOrchestrator(signer)
         const orchestrator = refusing as unknown as IHiveOrchestrator
         const orchestrators = { For: () => orchestrator } as unknown as HiveOrchestratorFactory
-        const placement = { WorkloadFor: () => SigningFixture.Workload(withApp) } as unknown as EnvironmentPlacement
+        const placement = { WorkloadFor: () => SigningFixture.Workload() } as unknown as EnvironmentPlacement
         const directory = { GetHive: () => SigningFixture.Hive } as unknown as ITenantDirectory
         const bundle = {} as IBundleBuilder
         const runtime = new InClusterEnvironmentRuntime(orchestrators, placement, directory, bundle, signer)
@@ -105,11 +95,10 @@ class SigningFixture
 
 describe('InClusterEnvironmentRuntime signing', () =>
 {
-    it('signs the server image and, with an app deployment, the UI unpack image, as the hive pulls them, before the apply', async () =>
+    it('signs the server image as the hive pulls it, before the apply', async () =>
     {
         const S = SigningFixture
         const server = S.Registry + S.Slash + S.ServerImage
-        assert.deepEqual(await S.SignedOnBringUp(false), [server])
-        assert.deepEqual(await S.SignedOnBringUp(true), [server, S.Registry + S.Slash + S.UnpackImage])
+        assert.deepEqual(await S.SignedOnBringUp(), [server])
     })
 })

@@ -14,8 +14,6 @@ export type EnvironmentDto = {
     createdAt: string
     httpUrl: string
     wsUrl: string
-    /** Identity of the deployed UI bundle; never its registry coordinates or digest. */
-    uiBundle?: { appName: string; appVersion: string }
     /** Base domain of the federated sign-in host, when the environment is federated to its tenant IdP. */
     idpBaseDomain?: string
 }
@@ -42,10 +40,6 @@ export class EnvironmentDtoMapper
             createdAt: r.createdAt,
             httpUrl: stored?.httpUrl ?? LocalhostUrls.Http(r.hostPort as number),
             wsUrl: stored?.wsUrl ?? LocalhostUrls.Ws(r.hostPort as number, r.environmentId)
-        }
-        if (r.appDeployment !== undefined)
-        {
-            dto.uiBundle = { appName: r.appDeployment.appName, appVersion: r.appDeployment.appVersion }
         }
         if (r.idpBaseDomain !== undefined)
         {
