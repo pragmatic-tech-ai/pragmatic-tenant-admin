@@ -256,14 +256,14 @@ describe('tenant plane depends on narrow seams', () =>
 
     it('EnvironmentPlacement validates ownership against an ITenantDirectory-only fake', () =>
     {
-        const placement = new EnvironmentPlacement(Kit.Directory(), undefined, { ServerImage: 'pragmatic-env-server:dev', UiUnpackImage: 'pragmatic-ui-unpack:dev' })
+        const placement = new EnvironmentPlacement(Kit.Directory(), undefined, { ServerImage: 'pragmatic-env-server:dev' })
         assert.equal(placement.WorkloadFor(Kit.Env()).hiveId, Kit.Hive)
         assert.throws(() => placement.WorkloadFor({ ...Kit.Env(), tenantId: Kit.OtherTenant }), HivePlacementError)
     })
 
     it('EnvironmentPlacement builds every workload on the engine environment and refuses without it', () =>
     {
-        const engine: EngineEnvironment = { ServerImage: 'pragmatic-env-server:dev', UiUnpackImage: 'pragmatic-ui-unpack:dev' }
+        const engine: EngineEnvironment = { ServerImage: 'pragmatic-env-server:dev' }
         const workload = new EnvironmentPlacement(Kit.Directory(), undefined, engine).WorkloadFor(Kit.Env())
         assert.equal(workload.image, engine.ServerImage)
         assert.ok(!('image' in workload.serverDatabase), 'the hive-database URL-secret form, never a sidecar')

@@ -4,7 +4,7 @@ import { ComponentVersionOrder } from './component-version-order.js'
 /**
  * Which component versions read their applied configuration at start: the first version of each hive component whose
  * image runs the start step (`ComponentStartConfiguration`). An image from before it (the env server until its start step
- * ships, a hive agent, gateway or unpacker 0.1.0) would roll on an apply and read nothing, so the apply would be recorded
+ * ships, a hive agent or gateway 0.1.0) would roll on an apply and read nothing, so the apply would be recorded
  * applied while nothing changed; the console refuses it (`component-reads-no-configuration`).
  *
  * The capability is the console's knowledge, not the descriptor's: the descriptor codec refuses unknown keys (its digest
@@ -19,7 +19,6 @@ export class ConfigurationReaders
         [ReleaseApp.EnvServer, '0.1.2'],
         [ReleaseApp.HiveAgent, '0.1.1'],
         [ReleaseApp.EnvGateway, '0.1.1'],
-        [ReleaseApp.UiUnpack, '0.1.1'],
         [ReleaseApp.TenantIdp, '0.2.1'],
         [ReleaseApp.TenantAdmin, '0.1.1'],
     ])

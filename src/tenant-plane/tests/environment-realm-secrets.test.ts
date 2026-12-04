@@ -64,7 +64,6 @@ class RealmFixture
     {
         return {
             ServerImage: 'ghcr.io/pragmatic-tech-ai/pragmatic-env-server@sha256:' + 'a'.repeat(64),
-            UiUnpackImage: 'ghcr.io/pragmatic-tech-ai/pragmatic-ui-unpack@sha256:' + 'b'.repeat(64),
             RealmSecrets: realm,
         }
     }

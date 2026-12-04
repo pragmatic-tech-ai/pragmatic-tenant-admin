@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import { ComponentTermination } from '@pragmatic-tech-ai/pragmatic-configuration'
-import { ReleaseApp, UiArtifact } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
+import { ReleaseApp } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
 import { ComponentConfigurationMounts, WorkloadRoll } from './component-configuration-mounts.js'
 import { EnvConventions } from './seed/env-conventions.js'
-import { EnvironmentHiveDatabase, type EnvironmentWorkload, type WorkloadAppDeployment, type WorkloadDatabase } from './environment-workload.js'
+import { EnvironmentHiveDatabase, type EnvironmentWorkload, type WorkloadDatabase } from './environment-workload.js'
 import { EnvServerSeedSource } from './env-server-seed.js'
 import { HiveLabels } from './hive-labels.js'
 import { EnvironmentRealmSecrets } from './environment-realm-secrets.js'
-import { InClusterRegistry } from './in-cluster-registry.js'
 import { IdpWorkloadNames } from './idp-workload-driver.js'
 import { InvalidRecordIdError } from './platform-records.js'
 import { KindClusterName } from './kind-cluster-name.js'
@@ -109,11 +108,6 @@ export class K8sManifestBuilder
     private static readonly DataVolumeSize = '1Gi'
     private static readonly SingleReplica = 1
 
-    // In-cluster registry conventions.
-    private static readonly NodePortKey = 'nodePort'
-    private static readonly NodePortType = 'NodePort'
-    private static readonly RegistryDataPath = '/var/lib/registry'
-    private static readonly RegistryDataVolume = 'registry-data'
 
     // Pull-agent conventions.
     private static readonly AgentSuffix = 'agent'
@@ -122,7 +116,6 @@ export class K8sManifestBuilder
     private static readonly AgentTokenFile = `${K8sManifestBuilder.AgentTokenMount}/${K8sManifestBuilder.AgentTokenSecretKey}`
     /** Namespace hosting the per-hive agent's ServiceAccount + Deployment (cluster-scoped RBAC has none). The Namespace object itself is emitted by RenderHiveAgent. */
     public static readonly SystemNamespace = 'pragmatic-system'
-    private static readonly HiveAgentNamespace = K8sManifestBuilder.SystemNamespace
     private static readonly HiveAgentPrefix = 'pragmatic-hive-'
     /**
      * The longest hive id every id-derived name and label still fits: the agent name (pragmatic-hive-ID-agent) is also its
@@ -231,22 +224,6 @@ export class K8sManifestBuilder
     private static readonly ServerSeedContainerName = 'seed'
     private static readonly NodeBinary = 'node'
     private static readonly NodeEvalFlag = '-e'
-    private static readonly UiUnpackContainerName = 'ui-unpack'
-    private static readonly UiTrustVolume = 'ui-trust'
-    private static readonly UiTrustMount = '/pragmatic/ui-trust'
-    private static readonly UiPubSuffix = '.pub'
-    private static readonly UiRegistryBaseVar = 'PRAGMATIC_UI_REGISTRY_BASE'
-    private static readonly UiRepoVar = 'PRAGMATIC_UI_REPO'
-    private static readonly UiArtifactTagVar = 'PRAGMATIC_UI_ARTIFACT_TAG'
-    private static readonly UiSigTagVar = 'PRAGMATIC_UI_SIG_TAG'
-    private static readonly UiManifestDigestVar = 'PRAGMATIC_UI_MANIFEST_DIGEST'
-    private static readonly UiAppNameVar = 'PRAGMATIC_UI_APP_NAME'
-    private static readonly UiAppVersionVar = 'PRAGMATIC_UI_APP_VERSION'
-    private static readonly UiTrustRootRefVar = 'PRAGMATIC_UI_TRUST_ROOT_REF'
-    private static readonly UiDataDirVar = 'PRAGMATIC_UI_DATA_DIR'
-    /** The env server reads its apps from `<base dir>/<environment id>/applications` (TenantRegistry.OptionsFor), so the unpack writes there. */
-    private static readonly ApplicationsDir = 'applications'
-    private static readonly UiTrustDirVar = 'PRAGMATIC_UI_TRUST_DIR'
     private static readonly StrategyKey = 'strategy'
     /** The data claim is ReadWriteOnce: a rolling update would start a second pod on the same volume. */
     private static readonly RecreateStrategy = 'Recreate'
@@ -329,113 +306,6 @@ export class K8sManifestBuilder
     public static HiveAgentNameOf(hiveId: string): string
     {
         return `${K8sManifestBuilder.HiveAgentPrefix}${hiveId}-${K8sManifestBuilder.AgentSuffix}`
-    }
-
-    /** Renders the in-cluster OCI registry (registry:2): Namespace, Deployment, NodePort Service, PVC. Addressing is cluster-fixed; the objects are unlabeled by hive (shared infra). */
-    public RenderRegistry(_hiveId: string): string
-    {
-        const items: K8sObject[] = [
-            this.HiveAgentNamespaceObject(),
-            this.RegistryDeployment(),
-            this.RegistryService(),
-            this.RegistryClaim(),
-        ]
-        return JSON.stringify({
-            [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionCore,
-            [K8sManifestBuilder.KindKey]: K8sManifestBuilder.ListKind,
-            [K8sManifestBuilder.ItemsKey]: items,
-        })
-    }
-
-    private RegistryMeta(name: string): K8sObject
-    {
-        return {
-            [K8sManifestBuilder.NameKey]: name,
-            [K8sManifestBuilder.NamespaceKey]: InClusterRegistry.Namespace,
-            [K8sManifestBuilder.LabelsKey]: this.Selector(InClusterRegistry.RegistryName),
-        }
-    }
-
-    private RegistryDeployment(): K8sObject
-    {
-        const selector = this.Selector(InClusterRegistry.RegistryName)
-        return {
-            [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionApps,
-            [K8sManifestBuilder.KindKey]: K8sManifestBuilder.DeploymentKind,
-            [K8sManifestBuilder.MetadataKey]: this.RegistryMeta(InClusterRegistry.RegistryName),
-            [K8sManifestBuilder.SpecKey]: {
-                [K8sManifestBuilder.ReplicasKey]: K8sManifestBuilder.SingleReplica,
-                [K8sManifestBuilder.SelectorKey]: { [K8sManifestBuilder.MatchLabelsKey]: selector },
-                [K8sManifestBuilder.TemplateKey]: {
-                    [K8sManifestBuilder.MetadataKey]: { [K8sManifestBuilder.LabelsKey]: selector },
-                    [K8sManifestBuilder.SpecKey]: {
-                        // Dev infra: registry:2 is not hardened here, so no strict non-root securityContext is imposed.
-                        [K8sManifestBuilder.ContainersKey]: [{
-                            [K8sManifestBuilder.NameKey]: InClusterRegistry.RegistryName,
-                            [K8sManifestBuilder.ImageKey]: InClusterRegistry.Image,
-                            [K8sManifestBuilder.ImagePullPolicyKey]: K8sManifestBuilder.IfNotPresent,
-                            [K8sManifestBuilder.PortsKey]: [{ [K8sManifestBuilder.ContainerPortKey]: InClusterRegistry.ServicePort }],
-                            [K8sManifestBuilder.VolumeMountsKey]: [
-                                { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.RegistryDataVolume, [K8sManifestBuilder.MountPathKey]: K8sManifestBuilder.RegistryDataPath },
-                            ],
-                            [K8sManifestBuilder.ReadinessProbeKey]: {
-                                [K8sManifestBuilder.HttpGetKey]: {
-                                    [K8sManifestBuilder.PathKey]: InClusterRegistry.V2Path,
-                                    [K8sManifestBuilder.PortKey]: InClusterRegistry.ServicePort,
-                                },
-                            },
-                        }],
-                        [K8sManifestBuilder.VolumesKey]: [{
-                            [K8sManifestBuilder.NameKey]: K8sManifestBuilder.RegistryDataVolume,
-                            [K8sManifestBuilder.PersistentVolumeClaimKey]: { [K8sManifestBuilder.ClaimNameKey]: InClusterRegistry.DataClaimName },
-                        }],
-                    },
-                },
-            },
-        }
-    }
-
-    private RegistryService(): K8sObject
-    {
-        return {
-            [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionCore,
-            [K8sManifestBuilder.KindKey]: K8sManifestBuilder.ServiceKind,
-            [K8sManifestBuilder.MetadataKey]: this.RegistryMeta(InClusterRegistry.RegistryName),
-            [K8sManifestBuilder.SpecKey]: {
-                [K8sManifestBuilder.TypeKey]: K8sManifestBuilder.NodePortType,
-                [K8sManifestBuilder.SelectorKey]: this.Selector(InClusterRegistry.RegistryName),
-                [K8sManifestBuilder.PortsKey]: [{
-                    [K8sManifestBuilder.PortKey]: InClusterRegistry.ServicePort,
-                    [K8sManifestBuilder.TargetPortKey]: InClusterRegistry.ServicePort,
-                    [K8sManifestBuilder.NodePortKey]: InClusterRegistry.NodePort,
-                }],
-            },
-        }
-    }
-
-    private RegistryClaim(): K8sObject
-    {
-        return {
-            [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionCore,
-            [K8sManifestBuilder.KindKey]: K8sManifestBuilder.PersistentVolumeClaimKind,
-            [K8sManifestBuilder.MetadataKey]: this.RegistryMeta(InClusterRegistry.DataClaimName),
-            [K8sManifestBuilder.SpecKey]: {
-                [K8sManifestBuilder.AccessModesKey]: [K8sManifestBuilder.ReadWriteOnce],
-                [K8sManifestBuilder.ResourcesKey]: {
-                    [K8sManifestBuilder.RequestsKey]: { [K8sManifestBuilder.StorageKey]: InClusterRegistry.DataSize },
-                },
-            },
-        }
-    }
-
-    /** Shared across hives, so deliberately NOT hive-labeled: a label-scoped delete of one hive must not drop it. */
-    private HiveAgentNamespaceObject(): K8sObject
-    {
-        return {
-            [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionCore,
-            [K8sManifestBuilder.KindKey]: K8sManifestBuilder.NamespaceKind,
-            [K8sManifestBuilder.MetadataKey]: { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.HiveAgentNamespace },
-        }
     }
 
     private HiveLabels(hiveId: string): Record<string, string>
@@ -752,14 +622,6 @@ export class K8sManifestBuilder
         }
         const initContainers: K8sObject[] = [this.ServerSeedContainer(workload)]
         const components = [{ Container: K8sManifestBuilder.ServerContainerName, Component: ReleaseApp.EnvServer }]
-        if (workload.appDeployment)
-        {
-            components.push({ Container: K8sManifestBuilder.UiUnpackContainerName, Component: ReleaseApp.UiUnpack })
-            // Only the public <trustKeyRef>.pub is projected (items selector); the unpacker verifies the app artifact against it.
-            const pubFile = `${workload.appDeployment.trustKeyRef}${K8sManifestBuilder.UiPubSuffix}`
-            initContainers.push(this.UiUnpackContainer(workload, workload.appDeployment))
-            volumes.push(this.SecretVolume(K8sManifestBuilder.UiTrustVolume, workload.appDeployment.trustSecretName, [{ key: pubFile, path: pubFile }]))
-        }
         return ComponentConfigurationMounts.Attach({
             [K8sManifestBuilder.ApiVersionKey]: K8sManifestBuilder.ApiVersionApps,
             [K8sManifestBuilder.KindKey]: K8sManifestBuilder.DeploymentKind,
@@ -814,36 +676,6 @@ export class K8sManifestBuilder
             [K8sManifestBuilder.VolumeMountsKey]: [
                 { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.ServerSeedVolume, [K8sManifestBuilder.MountPathKey]: K8sManifestBuilder.ServerSeedMount, [K8sManifestBuilder.ReadOnlyKey]: true },
                 { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.ServerDataVolume, [K8sManifestBuilder.MountPathKey]: K8sManifestBuilder.ServerDataMount },
-            ],
-        }
-    }
-
-    /**
-     * Pulls, verifies and unpacks the app UI artifact into the shared data dir, run from the pragmatic-ui-unpack image by its
-     * own ENTRYPOINT. Same hardened context as the seed container; the data PVC (fsGroup) stays writable.
-     */
-    private UiUnpackContainer(workload: EnvironmentWorkload, app: WorkloadAppDeployment): K8sObject
-    {
-        return {
-            [K8sManifestBuilder.NameKey]: K8sManifestBuilder.UiUnpackContainerName,
-            [K8sManifestBuilder.ImageKey]: app.unpackImage,
-            [K8sManifestBuilder.ImagePullPolicyKey]: K8sManifestBuilder.IfNotPresent,
-            [K8sManifestBuilder.SecurityContextKey]: this.ServerSeedSecurityContext(),
-            [K8sManifestBuilder.EnvKey]: [
-                this.EnvLiteral(K8sManifestBuilder.UiRegistryBaseVar, app.registryPullBase),
-                this.EnvLiteral(K8sManifestBuilder.UiRepoVar, app.repo),
-                this.EnvLiteral(K8sManifestBuilder.UiArtifactTagVar, app.artifactTag),
-                this.EnvLiteral(K8sManifestBuilder.UiSigTagVar, `${app.artifactTag}${UiArtifact.SignatureTagSuffix}`),
-                this.EnvLiteral(K8sManifestBuilder.UiManifestDigestVar, app.manifestDigest),
-                this.EnvLiteral(K8sManifestBuilder.UiAppNameVar, app.appName),
-                this.EnvLiteral(K8sManifestBuilder.UiAppVersionVar, app.appVersion),
-                this.EnvLiteral(K8sManifestBuilder.UiTrustRootRefVar, app.trustKeyRef),
-                this.EnvLiteral(K8sManifestBuilder.UiDataDirVar, this.MountedFile(this.MountedFile(K8sManifestBuilder.ServerDataMount, workload.environmentId), K8sManifestBuilder.ApplicationsDir)),
-                this.EnvLiteral(K8sManifestBuilder.UiTrustDirVar, K8sManifestBuilder.UiTrustMount),
-            ],
-            [K8sManifestBuilder.VolumeMountsKey]: [
-                { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.ServerDataVolume, [K8sManifestBuilder.MountPathKey]: K8sManifestBuilder.ServerDataMount },
-                { [K8sManifestBuilder.NameKey]: K8sManifestBuilder.UiTrustVolume, [K8sManifestBuilder.MountPathKey]: K8sManifestBuilder.UiTrustMount, [K8sManifestBuilder.ReadOnlyKey]: true },
             ],
         }
     }

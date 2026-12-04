@@ -22,7 +22,6 @@ import type { ILogProcess } from './seed/log-process.js'
 import type { IUserSeeder } from './environment-seed-port.js'
 import type { EnvEndpoint, EnvRuntimeContext } from './environment-runtime.js'
 import type { EnvironmentRuntimeResolver } from './environment-runtime-resolver.js'
-import type { IUiDeployActuator, UiDeployBundle } from './ui-deploy-contract.js'
 import { InClusterOperationFailedError } from './in-cluster-environment-runtime.js'
 import { EnvironmentSecuritySeed, SecuritySeedError } from './environment-security-seed.js'
 import { EnvironmentEndpoints, EnvironmentUnreachableError, type EnvironmentUrlsLease, type IEnvironmentReach } from './environment-endpoints.js'
@@ -38,18 +37,6 @@ export class EnvironmentExistsError extends Error
     {
         super(EnvironmentExistsError.MessagePrefix + envName)
         this.name = EnvironmentExistsError.ErrorName
-    }
-}
-
-export class EnvironmentUiDeployUnavailableError extends Error
-{
-    private static readonly ErrorName = 'EnvironmentUiDeployUnavailableError'
-    private static readonly MessagePrefix = 'UI deploy is unavailable for environment: '
-
-    public constructor(envName: string)
-    {
-        super(EnvironmentUiDeployUnavailableError.MessagePrefix + envName)
-        this.name = EnvironmentUiDeployUnavailableError.ErrorName
     }
 }
 
@@ -219,7 +206,6 @@ export class EnvironmentService implements IAdminAccess
         private readonly directory: ITenantDirectory,
         private readonly idp: IIdpService,
         private readonly adminClientFactory: (conn: IdpConnection) => IdpAdminClient,
-        private readonly uiDeployer?: IUiDeployActuator,
         private readonly endpoints?: IEnvironmentReach,
         /** InHive: tenants sign in through their own hive, so this platform creates no environment bound to a tenant's hive. */
         private readonly tenantIdpMode: TenantIdpMode = TenantIdpMode.Central)
@@ -452,18 +438,6 @@ export class EnvironmentService implements IAdminAccess
         const rec = this.Require(name)
         const endpoint = await this.runtimes.For(rec).Start(this.CtxOf(rec))
         return this.SetStatus({ ...rec, endpoint: EnvironmentService.StoredEndpoint(endpoint) }, EnvStatus.Running)
-    }
-
-    /** Builds, pushes, signs and rolls out a UI bundle into an in-cluster environment; returns the record carrying its appDeployment. */
-    public async DeployAppToEnvironment(name: string, bundle: UiDeployBundle): Promise<EnvironmentRecord>
-    {
-        const rec = this.Require(name)
-        const hive = rec.hiveId === undefined ? undefined : this.directory.GetHive(rec.hiveId)
-        if (this.uiDeployer === undefined || hive === undefined)
-        {
-            throw new EnvironmentUiDeployUnavailableError(name)
-        }
-        return this.uiDeployer.DeployAppToEnvironment(rec, hive, bundle)
     }
 
     public async Stop(name: string): Promise<EnvironmentRecord>

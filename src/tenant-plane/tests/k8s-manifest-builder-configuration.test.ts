@@ -23,17 +23,6 @@ class ConfigurationFixture
             env: { PRAGMATIC_PORT: '8080' },
             secretRefs: [],
             serverDatabase: { UrlSecretName: 'dev1-database' },
-            appDeployment: {
-                appName: 'crm',
-                appVersion: '1.2.3',
-                registryPullBase: 'localhost:30500',
-                repo: 'apps/crm',
-                artifactTag: 'v1.2.3',
-                manifestDigest: 'sha256:abc',
-                trustSecretName: 'dev1-ui-trust',
-                trustKeyRef: 'hive-root',
-                unpackImage: 'localhost:5000/pragmatic-ui-unpack:dev',
-            },
         }
     }
 
@@ -48,7 +37,7 @@ class ConfigurationFixture
         const builder = new K8sManifestBuilder()
         const F = ConfigurationFixture
         return [
-            { Deployment: F.Items(builder.Render(F.Workload())).find(item => item.kind === 'Deployment' && item.spec.template.spec.initContainers) as Obj, Components: { server: 'pragmatic-env-server', 'ui-unpack': 'pragmatic-ui-unpack' } },
+            { Deployment: F.Items(builder.Render(F.Workload())).find(item => item.kind === 'Deployment' && item.spec.template.spec.initContainers) as Obj, Components: { server: 'pragmatic-env-server' } },
         ]
     }
 
@@ -140,8 +129,8 @@ describe('K8sManifestBuilder configuration mounts', () =>
 
     it('the selector of a component finds it by its component label and the console as manager', () =>
     {
-        assert.equal(ComponentConfigurationMounts.SelectorOf('pragmatic-ui-unpack'), 'component.pragmatic-tech.ai/pragmatic-ui-unpack,app.kubernetes.io/managed-by=pragmatic-tenant-admin')
-        assert.equal(ComponentConfigurationMounts.ContainerOf({}, 'pragmatic-ui-unpack'), undefined)
+        assert.equal(ComponentConfigurationMounts.SelectorOf('pragmatic-postgres'), 'component.pragmatic-tech.ai/pragmatic-postgres,app.kubernetes.io/managed-by=pragmatic-tenant-admin')
+        assert.equal(ComponentConfigurationMounts.ContainerOf({}, 'pragmatic-postgres'), undefined)
     })
 })
 
