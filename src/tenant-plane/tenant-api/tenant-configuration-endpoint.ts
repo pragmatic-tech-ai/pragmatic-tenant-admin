@@ -1,4 +1,4 @@
-import { HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { ConfigurationHeadMovedError, ConfigurationRejectedError, ConfigurationRequestError } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { ConfigurationNoTargetError, ConfigurationNotFoundError, ConfigurationSecretNameError, type ConfigurationService } from '../configuration/configuration-service.js'
 import { ConfigurationApplyInProgressError, ConfigurationApplyUnavailableError, ConfigurationDescriptorMismatchError, ConfigurationReadsNoConfigurationError, ConfigurationSecretWriteError, DescriptorUnavailableError } from '../configuration/configuration-ports.js'
@@ -64,6 +64,11 @@ export class TenantConfigurationEndpoint
     private static readonly RejectedMessage = 'The configuration does not fit the component version it runs with.'
     private static readonly HeadMovedMessage = 'Another version was saved meanwhile: start again from the newest version.'
     private static readonly IntegerPattern = /^(0|[1-9][0-9]*)$/
+    // Automation-catalogue action ids (tenant.configuration.<verb>) and ceilings. Writing a component secret hands over
+    // a standing credential, so it is the wall (None); saving and applying a configuration version are Supervised.
+    private static readonly ActionSave = 'tenant.configuration.save'
+    private static readonly ActionApply = 'tenant.configuration.apply'
+    private static readonly ActionPutSecret = 'tenant.configuration.put-secret'
 
     public constructor(private readonly service: ConfigurationService)
     {
@@ -81,9 +86,9 @@ export class TenantConfigurationEndpoint
         read(C.ComponentPath, async (ctx, s) => ctx.WriteJson(C.StatusOk, await this.service.Component(s.tenantId, ctx.Param(C.ComponentParam))))
         read(C.VersionPath, async (ctx, s) => ctx.WriteJson(C.StatusOk, await this.service.Version(s.tenantId, ctx.Param(C.ComponentParam), C.VersionOf(ctx))))
         read(C.DiffPath, (ctx, s) => this.Diff(ctx, s))
-        table.Add({ Method: HttpMethod.Post, Pattern: C.VersionsPath, Auth: RouteAuth.Session, ...admin, BodyLimit: C.MaxBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.Save(c, s)) })
-        table.Add({ Method: HttpMethod.Post, Pattern: C.ApplyPath, Auth: RouteAuth.Session, ...admin, Handler: ctx => this.Run(ctx, (c, s) => this.Apply(c, s)) })
-        table.Add({ Method: HttpMethod.Put, Pattern: C.SecretPath, Auth: RouteAuth.Session, ...admin, BodyLimit: C.MaxSecretBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.PutSecret(c, s)) })
+        table.Add({ Method: HttpMethod.Post, Pattern: C.VersionsPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionSave, Ceiling: AutomationCeiling.Supervised, BodyLimit: C.MaxBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.Save(c, s)) })
+        table.Add({ Method: HttpMethod.Post, Pattern: C.ApplyPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionApply, Ceiling: AutomationCeiling.Supervised, Handler: ctx => this.Run(ctx, (c, s) => this.Apply(c, s)) })
+        table.Add({ Method: HttpMethod.Put, Pattern: C.SecretPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionPutSecret, Ceiling: AutomationCeiling.None, BodyLimit: C.MaxSecretBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.PutSecret(c, s)) })
     }
 
     /** Runs a route with the session's tenant view and answers the service's refusals with their statuses. */

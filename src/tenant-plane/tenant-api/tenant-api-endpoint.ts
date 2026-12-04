@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { IEnvironmentService, MakerTokenDto } from '../environment-service-contract.js'
 import { EnvironmentDtoMapper } from '../environment-dto.js'
 import { TenantAdminCapabilities } from './tenant-admin-capabilities.js'
@@ -98,6 +98,28 @@ export class TenantApiEndpoint
     private static readonly EmailDomainsPath = '/tenant-api/settings/email-domains'
     /** POST (tenant admin) checks one claimed domain's DNS TXT record now. */
     private static readonly EmailDomainsVerifyPath = '/tenant-api/settings/email-domains/verify'
+    // Automation-catalogue action ids (tenant.<area>.<verb>) and ceilings — the reviewed security artifact. None = the
+    // wall (realm credentials, service tokens, Owner/operator-level grants). grant/revoke are payload-discriminated on
+    // body.role; in this lane they take the most-restrictive reachable ceiling (None) as a static value (Plan C refines).
+    private static readonly ActionHiveTarget = 'tenant.hive.target'
+    private static readonly ActionEnvironmentCreate = 'tenant.environment.create'
+    private static readonly ActionEnvironmentDelete = 'tenant.environment.delete'
+    private static readonly ActionEnvironmentActionPrefix = 'tenant.environment.'
+    private static readonly ActionMakerToken = 'tenant.environment.maker-token'
+    private static readonly ActionAppReaderGrant = 'tenant.environment.app-reader-grant'
+    private static readonly ActionRealmCreateAccount = 'tenant.realm.create-account'
+    private static readonly ActionRealmDisableAccount = 'tenant.realm.disable-account'
+    private static readonly ActionRealmGrant = 'tenant.realm.grant'
+    private static readonly ActionRealmRevoke = 'tenant.realm.revoke'
+    private static readonly ActionRealmIssueToken = 'tenant.realm.issue-token'
+    private static readonly ActionRealmRevokeToken = 'tenant.realm.revoke-token'
+    private static readonly ActionRealmSetSecurityModel = 'tenant.realm.set-security-model'
+    private static readonly ActionRealmSetConfig = 'tenant.realm.set-config'
+    private static readonly ActionGraphsCreate = 'tenant.graphs.create'
+    private static readonly ActionGraphsDelete = 'tenant.graphs.delete'
+    private static readonly ActionGraphsPromote = 'tenant.graphs.promote'
+    private static readonly ActionSettingsSetEmailDomains = 'tenant.settings.set-email-domains'
+    private static readonly ActionSettingsVerifyEmailDomain = 'tenant.settings.verify-email-domain'
     private static readonly IdParam = 'id'
     private static readonly NameParam = 'name'
     private static readonly PrincipalParam = 'principal'
@@ -222,6 +244,19 @@ export class TenantApiEndpoint
                 Handler: ctx => run(ctx, M.SessionOf(ctx)),
             })
         }
+        const write = (method: HttpMethod, pattern: string, access: TenantApiAccess, actionId: string, ceiling: AutomationCeiling, run: (ctx: RequestContext, session: TenantSession) => Promise<void>, bodyLimit?: number): void =>
+        {
+            table.Add({
+                Method: method,
+                Pattern: pattern,
+                Auth: RouteAuth.Session,
+                ...M.RolesOf(access),
+                ActionId: actionId,
+                Ceiling: ceiling,
+                ...(bodyLimit === undefined ? {} : { BodyLimit: bodyLimit }),
+                Handler: ctx => run(ctx, M.SessionOf(ctx)),
+            })
+        }
         add(HttpMethod.Get, M.ProfilePath, R.Read, async (ctx, s) => this.WriteJson(ctx.Response, M.StatusOk, this.Profile(s)))
         add(HttpMethod.Get, M.HivesPath, R.Read, async (ctx, s) => this.WriteJson(ctx.Response, M.StatusOk, this.directory.ListHives(s.tenantId).map(h => HiveDtoMapper.ToDto(h))))
         add(HttpMethod.Get, M.EnvironmentsPath, R.Read, (ctx, s) => this.RouteEnvList(ctx.Response, s))
@@ -229,47 +264,47 @@ export class TenantApiEndpoint
         add(HttpMethod.Get, M.HiveRolloutPath, R.Read, (ctx, s) => this.RouteHiveRollout(ctx.Response, ctx.Param(M.IdParam), s))
         add(HttpMethod.Get, M.HiveHealthPath, R.Read, (ctx, s) => this.RouteHiveHealth(ctx.Response, ctx.Param(M.IdParam), s))
         add(HttpMethod.Get, M.HiveLedgerPath, R.Read, (ctx, s) => this.RouteHiveLedger(ctx.Response, ctx.Param(M.IdParam), s))
-        add(HttpMethod.Post, M.HiveTargetPath, R.Environments, (ctx, s) => this.RouteHiveTarget(ctx.Request, ctx.Response, ctx.Param(M.IdParam), s))
-        add(HttpMethod.Post, M.EnvironmentsPath, R.Environments, (ctx, s) => this.RouteEnvCreate(ctx.Request, ctx.Response, s))
+        write(HttpMethod.Post, M.HiveTargetPath, R.Environments, M.ActionHiveTarget, AutomationCeiling.Supervised, (ctx, s) => this.RouteHiveTarget(ctx.Request, ctx.Response, ctx.Param(M.IdParam), s))
+        write(HttpMethod.Post, M.EnvironmentsPath, R.Environments, M.ActionEnvironmentCreate, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvCreate(ctx.Request, ctx.Response, s))
         for (const action of Object.values(TenantEnvAction))
         {
-            add(HttpMethod.Post, M.EnvActionPathPrefix + action, R.Environments, (ctx, s) => this.RouteEnvAction(ctx.Response, ctx.Param(M.NameParam), action, s))
+            write(HttpMethod.Post, M.EnvActionPathPrefix + action, R.Environments, M.ActionEnvironmentActionPrefix + action, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvAction(ctx.Response, ctx.Param(M.NameParam), action, s))
         }
-        add(HttpMethod.Delete, M.EnvPath, R.Environments, (ctx, s) => this.RouteEnvDelete(ctx.Response, ctx.Param(M.NameParam), s))
-        add(HttpMethod.Post, M.MakerTokenPath, R.Environments, (ctx, s) => this.RouteEnvCredential(ctx.Response, ctx.Param(M.NameParam), true, s))
-        add(HttpMethod.Post, M.AppReaderPath, R.Environments, (ctx, s) => this.RouteEnvCredential(ctx.Response, ctx.Param(M.NameParam), false, s))
+        write(HttpMethod.Delete, M.EnvPath, R.Environments, M.ActionEnvironmentDelete, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvDelete(ctx.Response, ctx.Param(M.NameParam), s))
+        write(HttpMethod.Post, M.MakerTokenPath, R.Environments, M.ActionMakerToken, AutomationCeiling.None, (ctx, s) => this.RouteEnvCredential(ctx.Response, ctx.Param(M.NameParam), true, s))
+        write(HttpMethod.Post, M.AppReaderPath, R.Environments, M.ActionAppReaderGrant, AutomationCeiling.None, (ctx, s) => this.RouteEnvCredential(ctx.Response, ctx.Param(M.NameParam), false, s))
         for (const leaf of Object.values(AdminReadLeaf))
         {
             add(HttpMethod.Get, M.AdminPathPrefix + leaf, R.Read, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRead(ctx.Response, name, leaf)))
         }
         add(HttpMethod.Get, M.TeamMembersPath, R.Read, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s,
             async name => this.WriteJson(ctx.Response, M.StatusOk, await this.service.AdminListTeamMembers(name, ctx.Param(M.TeamParam)))))
-        add(HttpMethod.Post, M.AccountsPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminCreateAccount(ctx.Request, ctx.Response, name)))
-        add(HttpMethod.Delete, M.AccountPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, async name =>
+        write(HttpMethod.Post, M.AccountsPath, R.Admin, M.ActionRealmCreateAccount, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminCreateAccount(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Delete, M.AccountPath, R.Admin, M.ActionRealmDisableAccount, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, async name =>
         {
             await this.service.AdminDisableAccount(name, ctx.Param(M.PrincipalParam))
             this.WriteJson(ctx.Response, M.StatusOk, { [M.OkKey]: true })
         }))
-        add(HttpMethod.Post, M.GrantsPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, true)))
-        add(HttpMethod.Delete, M.GrantsPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, false)))
-        add(HttpMethod.Post, M.TokensPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminIssueToken(ctx.Request, ctx.Response, name)))
-        add(HttpMethod.Delete, M.TokensPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRevokeToken(ctx.Request, ctx.Response, name)))
-        add(HttpMethod.Put, M.SecurityModelPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetSecurityModel(ctx.Request, ctx.Response, name)))
-        add(HttpMethod.Put, M.ConfigPath, R.Admin, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Post, M.GrantsPath, R.Admin, M.ActionRealmGrant, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, true)))
+        write(HttpMethod.Delete, M.GrantsPath, R.Admin, M.ActionRealmRevoke, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, false)))
+        write(HttpMethod.Post, M.TokensPath, R.Admin, M.ActionRealmIssueToken, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminIssueToken(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Delete, M.TokensPath, R.Admin, M.ActionRealmRevokeToken, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRevokeToken(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Put, M.SecurityModelPath, R.Admin, M.ActionRealmSetSecurityModel, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetSecurityModel(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Put, M.ConfigPath, R.Admin, M.ActionRealmSetConfig, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx.Request, ctx.Response, name)))
         const graphs = this.graphs
         if (graphs !== undefined)
         {
             add(HttpMethod.Get, M.GraphsPath, R.Read, (ctx, s) => this.RouteGraphs(ctx, s, graphs, undefined))
-            add(HttpMethod.Post, M.GraphsPath, R.Environments, (ctx, s) => this.RouteGraphs(ctx, s, graphs, undefined))
-            add(HttpMethod.Delete, M.GraphPath, R.Environments, (ctx, s) => this.RouteGraphs(ctx, s, graphs, ctx.Param(M.GraphParam)))
-            add(HttpMethod.Post, M.PromotePath, R.Environments, (ctx, s) => this.RoutePromote(ctx, s, graphs))
+            write(HttpMethod.Post, M.GraphsPath, R.Environments, M.ActionGraphsCreate, AutomationCeiling.Supervised, (ctx, s) => this.RouteGraphs(ctx, s, graphs, undefined))
+            write(HttpMethod.Delete, M.GraphPath, R.Environments, M.ActionGraphsDelete, AutomationCeiling.Supervised, (ctx, s) => this.RouteGraphs(ctx, s, graphs, ctx.Param(M.GraphParam)))
+            write(HttpMethod.Post, M.PromotePath, R.Environments, M.ActionGraphsPromote, AutomationCeiling.Supervised, (ctx, s) => this.RoutePromote(ctx, s, graphs))
         }
         const domains = this.emailDomains
         if (domains !== undefined)
         {
             add(HttpMethod.Get, M.EmailDomainsPath, R.Read, async (ctx, s) => this.WriteEmailDomains(ctx.Response, s, await domains.For(s.tenantId)))
-            add(HttpMethod.Put, M.EmailDomainsPath, R.Admin, (ctx, s) => this.RouteSetEmailDomains(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
-            add(HttpMethod.Post, M.EmailDomainsVerifyPath, R.Admin, (ctx, s) => this.RouteEmailDomainsVerify(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
+            write(HttpMethod.Put, M.EmailDomainsPath, R.Admin, M.ActionSettingsSetEmailDomains, AutomationCeiling.Supervised, (ctx, s) => this.RouteSetEmailDomains(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
+            write(HttpMethod.Post, M.EmailDomainsVerifyPath, R.Admin, M.ActionSettingsVerifyEmailDomain, AutomationCeiling.Supervised, (ctx, s) => this.RouteEmailDomainsVerify(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
         }
     }
 
