@@ -73,17 +73,14 @@ resources ReleasesResources {
         }
     }
 
-    DataTemplate x:key="ReleasesLedgerRowTemplate" [ DataType = LedgerRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-            }
-            TextBlock [ Grid.Column = 0, Text = $Version, Style = @Code, Foreground = @Fg0 ]
-            TextBlock [ Grid.Column = 1, Text = $ActionLabel, Foreground = @Fg1 ]
-            TextBlock [ Grid.Column = 2, Text = $WhenLabel, Foreground = @Fg2 ]
-        }
+    // Cell templates for the version-history DataGrid's template columns. The
+    // plain @Fg1 Action column is a DataGridTextColumn bound by field.
+    DataTemplate x:key="ReleasesLedgerVersionCell" [ DataType = LedgerRowViewModel ] {
+        TextBlock [ Text = $Version, Style = @Code, Foreground = @Fg0 ]
+    }
+
+    DataTemplate x:key="ReleasesLedgerWhenCell" [ DataType = LedgerRowViewModel ] {
+        TextBlock [ Text = $WhenLabel, Foreground = @Fg2 ]
     }
 
     DataTemplate [ DataType = ReleasesPageViewModel ] {
@@ -149,18 +146,13 @@ resources ReleasesResources {
                         StackPanel [ Orientation = Vertical ] {
                             TextBlock [ Text = "No version history yet.", Foreground = @Fg2, Visibility = $HasNoLedger << ToVisibility ]
                             StackPanel [ Orientation = Vertical, Visibility = $HasLedger << ToVisibility ] {
-                                Grid [ Style = @TenantTableColumns ] {
-                                    ColumnDefinitions {
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
+                                DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $LedgerRows ] {
+                                    Columns {
+                                        DataGridTemplateColumn [ Header = "Version", MinWidth = 100, CellTemplate = @ReleasesLedgerVersionCell ]
+                                        DataGridTextColumn     [ Header = "Action",  MinWidth = 100, BindingPath = "ActionLabel" ]
+                                        DataGridTemplateColumn [ Header = "When",    MinWidth = 100, CellTemplate = @ReleasesLedgerWhenCell ]
                                     }
-                                    TextBlock [ Grid.Column = 0, Text = "Version", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 1, Text = "Action", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 2, Text = "When", Style = @TenantTableHeader ]
                                 }
-                                ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $LedgerRows,
-                                          ItemTemplate = @ReleasesLedgerRowTemplate ]
                             }
                         }
                     }

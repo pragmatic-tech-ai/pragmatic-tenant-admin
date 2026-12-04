@@ -104,55 +104,63 @@ resources EnvironmentsResources {
                                         VerticalAlignment = Center ]
                         }
                     }
-                    Grid [ Style = @TenantTableColumns ] {
-                        ColumnDefinitions {
-                            ColumnDefinition [ Width = GridLength.Auto ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                        }
-                        Checkbox [ Grid.Column = 0, IsChecked = $AllSelected, VerticalAlignment = Center, Margin = (0,0,8,0) ]
-                        TextBlock [ Grid.Column = 1, Text = "Environment", Style = @TenantTableLinkHeader, VerticalAlignment = Center ]
-                        TextBlock [ Grid.Column = 2, Text = "Status", Style = @TenantTableHeader, VerticalAlignment = Center ]
-                        TextBlock [ Grid.Column = 3, Text = "Version", Style = @TenantTableHeader, VerticalAlignment = Center ]
-                        TextBlock [ Grid.Column = 4, Text = "Health", Style = @TenantTableHeader, VerticalAlignment = Center ]
-                        TextBlock [ Grid.Column = 5, Text = "Live URL", Style = @TenantTableHeader, VerticalAlignment = Center ]
+                    // Select-all sits above the table: a DataGrid header is text only,
+                    // so the former header checkbox moves to its own row here.
+                    StackPanel [ Orientation = Horizontal, Margin = (0,0,0,8) ] {
+                        Checkbox [ IsChecked = $AllSelected, VerticalAlignment = Center, Margin = (0,0,8,0) ]
+                        TextBlock [ Text = "Select all", Style = @UiCaption, Foreground = @Fg2, VerticalAlignment = Center ]
                     }
                     TextBlock [ Text = "No environments match the filter.", Foreground = @Fg2, Margin = (8,8,8,8),
                                 Visibility = $HasNoMatches << ToVisibility ]
-                    ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                              ItemTemplate = @EnvironmentTableRowTemplate ]
+                    // The environments table. A DataGrid drives header + rows from one
+                    // column model, so each header boundary carries a drag gripper.
+                    DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows ] {
+                        Columns {
+                            DataGridTemplateColumn [ Header = "",            MinWidth = 40,  CellTemplate = @EnvironmentSelectCell ]
+                            DataGridTemplateColumn [ Header = "Environment", MinWidth = 160, CellTemplate = @EnvironmentNameCell ]
+                            DataGridTemplateColumn [ Header = "Status",      MinWidth = 90,  CellTemplate = @EnvironmentStatusCell ]
+                            DataGridTemplateColumn [ Header = "Version",     MinWidth = 100, CellTemplate = @EnvironmentVersionCell ]
+                            DataGridTemplateColumn [ Header = "Health",      MinWidth = 90,  CellTemplate = @EnvironmentHealthCell ]
+                            DataGridTemplateColumn [ Header = "Live URL",    MinWidth = 140, CellTemplate = @EnvironmentUrlCell ]
+                        }
+                    }
                 }
             }
         }
     }
 
-    // An environments-table row; the name opens the environment's detail.
-    DataTemplate x:key="EnvironmentTableRowTemplate" [ DataType = EnvironmentTableRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Auto ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
+    // Cell templates for the environments DataGrid. Each cell's DataContext is
+    // the EnvironmentTableRowViewModel; the name opens the environment's detail.
+    DataTemplate x:key="EnvironmentSelectCell" [ DataType = EnvironmentTableRowViewModel ] {
+        Checkbox [ IsChecked = $IsSelected, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="EnvironmentNameCell" [ DataType = EnvironmentTableRowViewModel ] {
+        StackPanel [ Orientation = Vertical, VerticalAlignment = Center ] {
+            Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
+                TextBlock [ Text = $Name, Style = @UiLabel ]
             }
-            Checkbox [ Grid.Column = 0, IsChecked = $IsSelected, VerticalAlignment = Center, Margin = (0,0,8,0) ]
-            StackPanel [ Grid.Column = 1, Orientation = Vertical, VerticalAlignment = Center ] {
-                Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
-                    TextBlock [ Text = $Name, Style = @UiLabel ]
-                }
-                TextBlock [ Text = $SubText, Style = @Code, Foreground = @Fg2, Margin = (18,0,0,0) ]
-            }
-            ContentControl [ Grid.Column = 2, Content = $StatusPill, HorizontalAlignment = Left, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 3, Text = $Version, Style = @Code, Foreground = @Fg1, VerticalAlignment = Center ]
-            ContentControl [ Grid.Column = 4, Content = $HealthPill, HorizontalAlignment = Left, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 5, Text = $UrlText, Style = @Code, Foreground = @Fg1, VerticalAlignment = Center,
+            TextBlock [ Text = $SubText, Style = @Code, Foreground = @Fg2, Margin = (18,0,0,0) ]
+        }
+    }
+
+    DataTemplate x:key="EnvironmentStatusCell" [ DataType = EnvironmentTableRowViewModel ] {
+        ContentControl [ Content = $StatusPill, HorizontalAlignment = Left, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="EnvironmentVersionCell" [ DataType = EnvironmentTableRowViewModel ] {
+        TextBlock [ Text = $Version, Style = @Code, Foreground = @Fg1, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="EnvironmentHealthCell" [ DataType = EnvironmentTableRowViewModel ] {
+        ContentControl [ Content = $HealthPill, HorizontalAlignment = Left, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="EnvironmentUrlCell" [ DataType = EnvironmentTableRowViewModel ] {
+        StackPanel [ Orientation = Vertical, VerticalAlignment = Center ] {
+            TextBlock [ Text = $UrlText, Style = @Code, Foreground = @Fg1,
                         Visibility = $IsServing << ToVisibility ]
-            TextBlock [ Grid.Column = 5, Text = $UrlText, Style = @UiCaption, Foreground = @Fg2, VerticalAlignment = Center,
+            TextBlock [ Text = $UrlText, Style = @UiCaption, Foreground = @Fg2,
                         Visibility = $IsNotServing << ToVisibility ]
         }
     }
@@ -390,43 +398,35 @@ resources EnvironmentsResources {
                         Margin = (0,0,0,8), Visibility = $CommandErrorText << ToVisibility ]
 
             StackPanel [ Orientation = Vertical, Visibility = $IsPopulated << ToVisibility ] {
-                Grid [ Style = @TenantTableColumns ] {
-                    ColumnDefinitions {
-                        ColumnDefinition [ Width = GridLength.Star ]
-                        ColumnDefinition [ Width = GridLength.Star ]
-                        ColumnDefinition [ Width = GridLength.Star ]
-                        ColumnDefinition [ Width = GridLength.Star ]
-                        ColumnDefinition [ Width = GridLength.Star ]
+                DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows ] {
+                    Columns {
+                        DataGridTemplateColumn [ Header = "Name",        MinWidth = 120, CellTemplate = @GraphNameCell ]
+                        DataGridTemplateColumn [ Header = "Description", MinWidth = 160, CellTemplate = @GraphDescriptionCell ]
+                        DataGridTextColumn     [ Header = "Packages",    MinWidth = 100, BindingPath = "PackagesText" ]
+                        DataGridTemplateColumn [ Header = "Created",     MinWidth = 100, CellTemplate = @GraphCreatedCell ]
+                        DataGridTemplateColumn [ Header = "",            MinWidth = 90,  CellTemplate = @GraphDeleteCell ]
                     }
-                    TextBlock [ Grid.Column = 0, Text = "Name", Style = @TenantTableHeader ]
-                    TextBlock [ Grid.Column = 1, Text = "Description", Style = @TenantTableHeader ]
-                    TextBlock [ Grid.Column = 2, Text = "Packages", Style = @TenantTableHeader ]
-                    TextBlock [ Grid.Column = 3, Text = "Created", Style = @TenantTableHeader ]
-                    TextBlock [ Grid.Column = 4, Text = "", Style = @TenantTableHeader ]
                 }
-                ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                          ItemTemplate = @GraphRowTemplate ]
             }
         }
     }
 
-    // A graphs-table row with its Delete.
-    DataTemplate x:key="GraphRowTemplate" [ DataType = GraphRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-            }
-            TextBlock [ Grid.Column = 0, Text = $Name, Style = @Code, Foreground = @Fg0, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 1, Text = $Description, Foreground = @Fg1, TextWrapping = Wrap, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 2, Text = $PackagesText, Foreground = @Fg1, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 3, Text = $CreatedText, Foreground = @Fg2, VerticalAlignment = Center ]
-            Button [ Grid.Column = 4, Variant = Secondary, Command = $DeleteCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
-                TextBlock [ Text = "Delete" ]
-            }
+    // Cell templates for the graphs DataGrid; DataContext is the GraphRowViewModel.
+    DataTemplate x:key="GraphNameCell" [ DataType = GraphRowViewModel ] {
+        TextBlock [ Text = $Name, Style = @Code, Foreground = @Fg0, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="GraphDescriptionCell" [ DataType = GraphRowViewModel ] {
+        TextBlock [ Text = $Description, Foreground = @Fg1, TextWrapping = Wrap, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="GraphCreatedCell" [ DataType = GraphRowViewModel ] {
+        TextBlock [ Text = $CreatedText, Foreground = @Fg2, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="GraphDeleteCell" [ DataType = GraphRowViewModel ] {
+        Button [ Variant = Secondary, Command = $DeleteCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
+            TextBlock [ Text = "Delete" ]
         }
     }
 

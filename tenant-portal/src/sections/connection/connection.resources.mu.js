@@ -1,11 +1,12 @@
 import { ApprovalsSectionService } from "../approvals/approvals-section-service.js";
 import { ConnectHiveViewModel } from "./connect-hive-view-model.js";
 import { ConnectionEnvironmentRowViewModel, ConnectionPageViewModel } from "./connection-page-view-model.js";
-import { Border, ColumnDefinition, DataTemplate, Dock, DockPanel, Grid, GridLength, Orientation, StackPanel, TextBlock, TextBox, TextWrapping } from "@pragmatic-tech-ai/mural/basic";
+import { Border, DataTemplate, Dock, DockPanel, Orientation, StackPanel, TextBlock, TextBox, TextWrapping } from "@pragmatic-tech-ai/mural/basic";
 import { ContentControl } from "@pragmatic-tech-ai/mural/framework/base/content-control.js";
 import { Button, ButtonVariant } from "@pragmatic-tech-ai/mural/framework/buttons/button.js";
+import { DataGridTemplateColumn, DataGridTextColumn } from "@pragmatic-tech-ai/mural/framework/data-grid/data-grid-column.js";
+import { DataGrid } from "@pragmatic-tech-ai/mural/framework/data-grid/data-grid.js";
 import { ComboBox } from "@pragmatic-tech-ai/mural/framework/list/combo-box.js";
-import { ListBox } from "@pragmatic-tech-ai/mural/framework/list/list-box.js";
 import { ScrollViewer } from "@pragmatic-tech-ai/mural/framework/surfaces/scroll-viewer.js";
 import { DataContextBinding, DynamicResource, HorizontalAlignment, ResourceDictionary, ServiceBinding, ServiceProvider, Thickness, ToVisibility, VerticalAlignment } from "@pragmatic-tech-ai/mural/runtime";
 
@@ -451,43 +452,26 @@ export class ConnectionResources extends ResourceDictionary {
             _textBlock93.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock93, "Fg2"));
             _textBlock93.set_property_value(TextBlock.VisibilityKey, DataContextBinding(_textBlock93, "HasNoRows", ToVisibility));
             _stackPanel91.AddChild(_textBlock93);
-            const _stackPanel94 = new StackPanel();
-            _stackPanel94.set_property_value(StackPanel.OrientationKey, Orientation.Vertical);
-            _stackPanel94.set_property_value(StackPanel.VisibilityKey, DataContextBinding(_stackPanel94, "HasRows", ToVisibility));
-            const _grid95 = new Grid();
-            _grid95.set_property_value(Grid.StyleKey, DynamicResource(_grid95, "TenantTableColumns"));
-            const _columnDefinition96 = new ColumnDefinition();
-            _columnDefinition96.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid95.ColumnDefinitions.Add(_columnDefinition96);
-            const _columnDefinition97 = new ColumnDefinition();
-            _columnDefinition97.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid95.ColumnDefinitions.Add(_columnDefinition97);
-            const _columnDefinition98 = new ColumnDefinition();
-            _columnDefinition98.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid95.ColumnDefinitions.Add(_columnDefinition98);
-            const _textBlock99 = new TextBlock();
-            _textBlock99.set_property_value(Grid.ColumnKey, 0);
-            _textBlock99.set_property_value(TextBlock.TextKey, "Environment");
-            _textBlock99.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock99, "TenantTableHeader"));
-            _grid95.AddChild(_textBlock99);
-            const _textBlock100 = new TextBlock();
-            _textBlock100.set_property_value(Grid.ColumnKey, 1);
-            _textBlock100.set_property_value(TextBlock.TextKey, "Running image");
-            _textBlock100.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock100, "TenantTableHeader"));
-            _grid95.AddChild(_textBlock100);
-            const _textBlock101 = new TextBlock();
-            _textBlock101.set_property_value(Grid.ColumnKey, 2);
-            _textBlock101.set_property_value(TextBlock.TextKey, "Health");
-            _textBlock101.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock101, "TenantTableHeader"));
-            _grid95.AddChild(_textBlock101);
-            _stackPanel94.AddChild(_grid95);
-            const _listBox102 = new ListBox();
-            _listBox102.set_property_value(ListBox.StyleKey, DynamicResource(_listBox102, "TenantTableList"));
-            _listBox102.set_property_value(ListBox.HorizontalAlignmentKey, HorizontalAlignment.Stretch);
-            _listBox102.set_property_value(ListBox.ItemsSourceKey, DataContextBinding(_listBox102, "Rows"));
-            _listBox102.set_property_value(ListBox.ItemTemplateKey, DynamicResource(_listBox102, "ConnectionEnvironmentRowTemplate"));
-            _stackPanel94.AddChild(_listBox102);
-            _stackPanel91.AddChild(_stackPanel94);
+            const _dataGrid94 = new DataGrid();
+            _dataGrid94.set_property_value(DataGrid.HorizontalAlignmentKey, HorizontalAlignment.Stretch);
+            _dataGrid94.set_property_value(DataGrid.ItemsSourceKey, DataContextBinding(_dataGrid94, "Rows"));
+            _dataGrid94.set_property_value(DataGrid.VisibilityKey, DataContextBinding(_dataGrid94, "HasRows", ToVisibility));
+            const _dataGridTemplateColumn95 = new DataGridTemplateColumn();
+            _dataGridTemplateColumn95.set_property_value(DataGridTemplateColumn.HeaderKey, "Environment");
+            _dataGridTemplateColumn95.set_property_value(DataGridTemplateColumn.MinWidthKey, 100);
+            _dataGridTemplateColumn95.set_property_value(DataGridTemplateColumn.CellTemplateKey, DynamicResource(_dataGridTemplateColumn95, "ConnectionEnvironmentNameCell"));
+            _dataGrid94.Columns.Add(_dataGridTemplateColumn95);
+            const _dataGridTemplateColumn96 = new DataGridTemplateColumn();
+            _dataGridTemplateColumn96.set_property_value(DataGridTemplateColumn.HeaderKey, "Running image");
+            _dataGridTemplateColumn96.set_property_value(DataGridTemplateColumn.MinWidthKey, 120);
+            _dataGridTemplateColumn96.set_property_value(DataGridTemplateColumn.CellTemplateKey, DynamicResource(_dataGridTemplateColumn96, "ConnectionEnvironmentImageCell"));
+            _dataGrid94.Columns.Add(_dataGridTemplateColumn96);
+            const _dataGridTextColumn97 = new DataGridTextColumn();
+            _dataGridTextColumn97.set_property_value(DataGridTextColumn.HeaderKey, "Health");
+            _dataGridTextColumn97.set_property_value(DataGridTextColumn.MinWidthKey, 80);
+            _dataGridTextColumn97.set_property_value(DataGridTextColumn.BindingPathKey, "HealthLabel");
+            _dataGrid94.Columns.Add(_dataGridTextColumn97);
+            _stackPanel91.AddChild(_dataGrid94);
             _border90.SetChild(_stackPanel91);
             _stackPanel66.AddChild(_border90);
             _stackPanel38.AddChild(_stackPanel66);
@@ -496,40 +480,26 @@ export class ConnectionResources extends ResourceDictionary {
             return _dockPanel23;
         }, ConnectionPageViewModel);
         t.Set(ConnectionPageViewModel, _tmpl22);
-        const _tmpl103 = new DataTemplate((_data) => {
-            const _grid104 = new Grid();
-            _grid104.set_property_value(Grid.StyleKey, DynamicResource(_grid104, "TenantTableColumns"));
-            const _columnDefinition105 = new ColumnDefinition();
-            _columnDefinition105.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid104.ColumnDefinitions.Add(_columnDefinition105);
-            const _columnDefinition106 = new ColumnDefinition();
-            _columnDefinition106.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid104.ColumnDefinitions.Add(_columnDefinition106);
-            const _columnDefinition107 = new ColumnDefinition();
-            _columnDefinition107.set_property_value(ColumnDefinition.WidthKey, GridLength.Star);
-            _grid104.ColumnDefinitions.Add(_columnDefinition107);
-            const _textBlock108 = new TextBlock();
-            _textBlock108.set_property_value(Grid.ColumnKey, 0);
-            _textBlock108.set_property_value(TextBlock.TextKey, DataContextBinding(_textBlock108, "Name"));
-            _textBlock108.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock108, "UiLabel"));
-            _textBlock108.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock108, "Fg0"));
-            _grid104.AddChild(_textBlock108);
-            const _textBlock109 = new TextBlock();
-            _textBlock109.set_property_value(Grid.ColumnKey, 1);
-            _textBlock109.set_property_value(TextBlock.TextKey, DataContextBinding(_textBlock109, "Image"));
-            _textBlock109.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock109, "Code"));
-            _textBlock109.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock109, "Fg1"));
-            _grid104.AddChild(_textBlock109);
-            const _textBlock110 = new TextBlock();
-            _textBlock110.set_property_value(Grid.ColumnKey, 2);
-            _textBlock110.set_property_value(TextBlock.TextKey, DataContextBinding(_textBlock110, "HealthLabel"));
-            _textBlock110.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock110, "Fg1"));
-            _grid104.AddChild(_textBlock110);
-            return _grid104;
+        const _tmpl98 = new DataTemplate((_data) => {
+            const _textBlock99 = new TextBlock();
+            _textBlock99.set_property_value(TextBlock.TextKey, DataContextBinding(_textBlock99, "Name"));
+            _textBlock99.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock99, "UiLabel"));
+            _textBlock99.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock99, "Fg0"));
+            return _textBlock99;
         }, ConnectionEnvironmentRowViewModel);
-        t.Set("ConnectionEnvironmentRowTemplate", _tmpl103);
+        t.Set("ConnectionEnvironmentNameCell", _tmpl98);
+        const _tmpl100 = new DataTemplate((_data) => {
+            const _textBlock101 = new TextBlock();
+            _textBlock101.set_property_value(TextBlock.TextKey, DataContextBinding(_textBlock101, "Image"));
+            _textBlock101.set_property_value(TextBlock.StyleKey, DynamicResource(_textBlock101, "Code"));
+            _textBlock101.set_property_value(TextBlock.ForegroundKey, DynamicResource(_textBlock101, "Fg1"));
+            return _textBlock101;
+        }, ConnectionEnvironmentRowViewModel);
+        t.Set("ConnectionEnvironmentImageCell", _tmpl100);
         return t;
     }
-    get ConnectionEnvironmentRowTemplate() { return this.Resolve("ConnectionEnvironmentRowTemplate"); }
-    set ConnectionEnvironmentRowTemplate(v) { this.Set("ConnectionEnvironmentRowTemplate", v); }
+    get ConnectionEnvironmentNameCell() { return this.Resolve("ConnectionEnvironmentNameCell"); }
+    set ConnectionEnvironmentNameCell(v) { this.Set("ConnectionEnvironmentNameCell", v); }
+    get ConnectionEnvironmentImageCell() { return this.Resolve("ConnectionEnvironmentImageCell"); }
+    set ConnectionEnvironmentImageCell(v) { this.Set("ConnectionEnvironmentImageCell", v); }
 }
