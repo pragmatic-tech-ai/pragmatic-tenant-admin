@@ -173,19 +173,12 @@ resources ConnectionResources {
                         StackPanel [ Orientation = Vertical ] {
                             TextBlock [ Text = $TargetVersionText, Foreground = @Fg1, Margin = (0,0,0,8) ]
                             TextBlock [ Text = $NoRowsText, Foreground = @Fg2, Visibility = $HasNoRows << ToVisibility ]
-                            StackPanel [ Orientation = Vertical, Visibility = $HasRows << ToVisibility ] {
-                                Grid [ Style = @TenantTableColumns ] {
-                                    ColumnDefinitions {
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                    }
-                                    TextBlock [ Grid.Column = 0, Text = "Environment", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 1, Text = "Running image", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 2, Text = "Health", Style = @TenantTableHeader ]
+                            DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows, Visibility = $HasRows << ToVisibility ] {
+                                Columns {
+                                    DataGridTemplateColumn [ Header = "Environment",   MinWidth = 100, CellTemplate = @ConnectionEnvironmentNameCell ]
+                                    DataGridTemplateColumn [ Header = "Running image", MinWidth = 120, CellTemplate = @ConnectionEnvironmentImageCell ]
+                                    DataGridTextColumn     [ Header = "Health",        MinWidth = 80,  BindingPath = "HealthLabel" ]
                                 }
-                                ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                                          ItemTemplate = @ConnectionEnvironmentRowTemplate ]
                             }
                         }
                     }
@@ -195,16 +188,13 @@ resources ConnectionResources {
         }
     }
 
-    DataTemplate x:key="ConnectionEnvironmentRowTemplate" [ DataType = ConnectionEnvironmentRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-            }
-            TextBlock [ Grid.Column = 0, Text = $Name, Style = @UiLabel, Foreground = @Fg0 ]
-            TextBlock [ Grid.Column = 1, Text = $Image, Style = @Code, Foreground = @Fg1 ]
-            TextBlock [ Grid.Column = 2, Text = $HealthLabel, Foreground = @Fg1 ]
-        }
+    // Cell templates for the environments DataGrid's template columns; Health is
+    // a plain DataGridTextColumn.
+    DataTemplate x:key="ConnectionEnvironmentNameCell" [ DataType = ConnectionEnvironmentRowViewModel ] {
+        TextBlock [ Text = $Name, Style = @UiLabel, Foreground = @Fg0 ]
+    }
+
+    DataTemplate x:key="ConnectionEnvironmentImageCell" [ DataType = ConnectionEnvironmentRowViewModel ] {
+        TextBlock [ Text = $Image, Style = @Code, Foreground = @Fg1 ]
     }
 }

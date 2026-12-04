@@ -98,48 +98,39 @@ resources UsersAccessResources {
 
             ScrollViewer [ HorizontalScrollEnabled = false, Visibility = $IsPopulated << ToVisibility ] {
                 StackPanel [ Orientation = Vertical ] {
-                    Grid [ Style = @TenantTableColumns ] {
-                        ColumnDefinitions {
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
+                    DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows ] {
+                        Columns {
+                            DataGridTemplateColumn [ Header = "Email",  MinWidth = 160, CellTemplate = @AccountEmailCell ]
+                            DataGridTextColumn     [ Header = "Roles",  MinWidth = 120, BindingPath = "RolesText" ]
+                            DataGridTemplateColumn [ Header = "Status", MinWidth = 100, CellTemplate = @AccountStatusCell ]
                         }
-                        TextBlock [ Grid.Column = 0, Text = "Email", Style = @TenantTableLinkHeader ]
-                        TextBlock [ Grid.Column = 1, Text = "Roles", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 2, Text = "Status", Style = @TenantTableHeader ]
                     }
-                    ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                              ItemTemplate = @AccountRowTemplate ]
                 }
             }
         }
     }
 
-    // An accounts-table row; the email opens the account's detail.
-    DataTemplate x:key="AccountRowTemplate" [ DataType = AccountRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
+    // Cell templates for the accounts DataGrid; DataContext is the AccountRowViewModel.
+    // The email opens the account's detail.
+    DataTemplate x:key="AccountEmailCell" [ DataType = AccountRowViewModel ] {
+        StackPanel [ Orientation = Horizontal, VerticalAlignment = Center ] {
+            Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
+                TextBlock [ Text = $Email, Style = @UiLabel ]
             }
-            StackPanel [ Grid.Column = 0, Orientation = Horizontal, VerticalAlignment = Center ] {
-                Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
-                    TextBlock [ Text = $Email, Style = @UiLabel ]
-                }
-                Border [ Fill = @StateInfoSoft, Padding = (6,1,6,1), Margin = (8,0,0,0), VerticalAlignment = Center,
-                         Visibility = $IsYou << ToVisibility ] {
-                    TextBlock [ Text = "You", Style = @UiCaption, Foreground = @Fg0 ]
-                }
+            Border [ Fill = @StateInfoSoft, Padding = (6,1,6,1), Margin = (8,0,0,0), VerticalAlignment = Center,
+                     Visibility = $IsYou << ToVisibility ] {
+                TextBlock [ Text = "You", Style = @UiCaption, Foreground = @Fg0 ]
             }
-            TextBlock [ Grid.Column = 1, Text = $RolesText, Foreground = @Fg1, VerticalAlignment = Center ]
-            StackPanel [ Grid.Column = 2, Orientation = Horizontal, VerticalAlignment = Center ] {
-                Border [ Fill = @StateSuccessSoft, Padding = (8,2,8,2), Visibility = $IsActive << ToVisibility ] {
-                    TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateSuccessInk ]
-                }
-                Border [ Fill = @Bg2, Padding = (8,2,8,2), Visibility = $IsDisabled << ToVisibility ] {
-                    TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @Fg2 ]
-                }
+        }
+    }
+
+    DataTemplate x:key="AccountStatusCell" [ DataType = AccountRowViewModel ] {
+        StackPanel [ Orientation = Horizontal, VerticalAlignment = Center ] {
+            Border [ Fill = @StateSuccessSoft, Padding = (8,2,8,2), Visibility = $IsActive << ToVisibility ] {
+                TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateSuccessInk ]
+            }
+            Border [ Fill = @Bg2, Padding = (8,2,8,2), Visibility = $IsDisabled << ToVisibility ] {
+                TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @Fg2 ]
             }
         }
     }
@@ -168,58 +159,47 @@ resources UsersAccessResources {
 
             ScrollViewer [ HorizontalScrollEnabled = false, Visibility = $IsPopulated << ToVisibility ] {
                 StackPanel [ Orientation = Vertical ] {
-                    Grid [ Style = @TenantTableColumns ] {
-                        ColumnDefinitions {
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
+                    DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows ] {
+                        Columns {
+                            DataGridTemplateColumn [ Header = "Token reference", MinWidth = 140, CellTemplate = @TokenRefCell ]
+                            DataGridTextColumn     [ Header = "Owner",           MinWidth = 100, BindingPath = "Owner" ]
+                            DataGridTextColumn     [ Header = "Scopes",          MinWidth = 100, BindingPath = "ScopesText" ]
+                            DataGridTemplateColumn [ Header = "Expires",         MinWidth = 100, CellTemplate = @TokenExpiresCell ]
+                            DataGridTemplateColumn [ Header = "Status",          MinWidth = 100, CellTemplate = @TokenStatusCell ]
+                            DataGridTemplateColumn [ Header = "",                MinWidth = 90,  CellTemplate = @TokenRevokeCell ]
                         }
-                        TextBlock [ Grid.Column = 0, Text = "Token reference", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 1, Text = "Owner", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 2, Text = "Scopes", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 3, Text = "Expires", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 4, Text = "Status", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 5, Text = "", Style = @TenantTableHeader ]
                     }
-                    ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                              ItemTemplate = @TokenRowTemplate ]
                 }
             }
         }
     }
 
-    // A tokens-table row with its Revoke.
-    DataTemplate x:key="TokenRowTemplate" [ DataType = TokenRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
+    // Cell templates for the tokens DataGrid; DataContext is the TokenRowViewModel.
+    DataTemplate x:key="TokenRefCell" [ DataType = TokenRowViewModel ] {
+        TextBlock [ Text = $TokenRef, Style = @Code, Foreground = @Fg0, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="TokenExpiresCell" [ DataType = TokenRowViewModel ] {
+        TextBlock [ Text = $ExpiresText, Foreground = @Fg2, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="TokenStatusCell" [ DataType = TokenRowViewModel ] {
+        StackPanel [ Orientation = Horizontal, VerticalAlignment = Center ] {
+            Border [ Fill = @StateSuccessSoft, Padding = (8,2,8,2), Visibility = $IsActive << ToVisibility ] {
+                TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateSuccessInk ]
             }
-            TextBlock [ Grid.Column = 0, Text = $TokenRef, Style = @Code, Foreground = @Fg0, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 1, Text = $Owner, Foreground = @Fg1, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 2, Text = $ScopesText, Foreground = @Fg1, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 3, Text = $ExpiresText, Foreground = @Fg2, VerticalAlignment = Center ]
-            StackPanel [ Grid.Column = 4, Orientation = Horizontal, VerticalAlignment = Center ] {
-                Border [ Fill = @StateSuccessSoft, Padding = (8,2,8,2), Visibility = $IsActive << ToVisibility ] {
-                    TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateSuccessInk ]
-                }
-                Border [ Fill = @StateWarningSoft, Padding = (8,2,8,2), Visibility = $IsExpired << ToVisibility ] {
-                    TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateWarningInk ]
-                }
-                Border [ Fill = @Bg2, Padding = (8,2,8,2), Visibility = $IsRevoked << ToVisibility ] {
-                    TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @Fg2 ]
-                }
+            Border [ Fill = @StateWarningSoft, Padding = (8,2,8,2), Visibility = $IsExpired << ToVisibility ] {
+                TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @StateWarningInk ]
             }
-            Button [ Grid.Column = 5, Variant = Secondary, Command = $RevokeCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
-                TextBlock [ Text = "Revoke" ]
+            Border [ Fill = @Bg2, Padding = (8,2,8,2), Visibility = $IsRevoked << ToVisibility ] {
+                TextBlock [ Text = $StatusLabel, Style = @UiCaption, Foreground = @Fg2 ]
             }
+        }
+    }
+
+    DataTemplate x:key="TokenRevokeCell" [ DataType = TokenRowViewModel ] {
+        Button [ Variant = Secondary, Command = $RevokeCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
+            TextBlock [ Text = "Revoke" ]
         }
     }
 
@@ -295,18 +275,13 @@ resources UsersAccessResources {
                             TextBlock [ Text = "No roles granted in this environment.", Foreground = @Fg2,
                                         Visibility = $HasNoGrants << ToVisibility ]
                             StackPanel [ Orientation = Vertical, Visibility = $HasGrants << ToVisibility ] {
-                                Grid [ Style = @TenantTableColumns ] {
-                                    ColumnDefinitions {
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
-                                        ColumnDefinition [ Width = GridLength.Star ]
+                                DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Grants ] {
+                                    Columns {
+                                        DataGridTemplateColumn [ Header = "Role",          MinWidth = 120, CellTemplate = @GrantRoleCell ]
+                                        DataGridTemplateColumn [ Header = "Resource path", MinWidth = 140, CellTemplate = @GrantResourceCell ]
+                                        DataGridTemplateColumn [ Header = "",              MinWidth = 90,  CellTemplate = @GrantRevokeCell ]
                                     }
-                                    TextBlock [ Grid.Column = 0, Text = "Role", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 1, Text = "Resource path", Style = @TenantTableHeader ]
-                                    TextBlock [ Grid.Column = 2, Text = "", Style = @TenantTableHeader ]
                                 }
-                                ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Grants,
-                                          ItemTemplate = @GrantRowTemplate ]
                             }
                         }
                     }
@@ -315,19 +290,18 @@ resources UsersAccessResources {
         }
     }
 
-    // A grant line with its Revoke.
-    DataTemplate x:key="GrantRowTemplate" [ DataType = GrantRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-            }
-            TextBlock [ Grid.Column = 0, Text = $Role, Style = @UiLabel, Foreground = @Fg0, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 1, Text = $ResourceText, Style = @Code, Foreground = @Fg1, VerticalAlignment = Center ]
-            Button [ Grid.Column = 2, Variant = Secondary, Command = $RevokeCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
-                TextBlock [ Text = "Revoke" ]
-            }
+    // Cell templates for the grants DataGrid; DataContext is the GrantRowViewModel.
+    DataTemplate x:key="GrantRoleCell" [ DataType = GrantRowViewModel ] {
+        TextBlock [ Text = $Role, Style = @UiLabel, Foreground = @Fg0, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="GrantResourceCell" [ DataType = GrantRowViewModel ] {
+        TextBlock [ Text = $ResourceText, Style = @Code, Foreground = @Fg1, VerticalAlignment = Center ]
+    }
+
+    DataTemplate x:key="GrantRevokeCell" [ DataType = GrantRowViewModel ] {
+        Button [ Variant = Secondary, Command = $RevokeCommand, HorizontalAlignment = Right, VerticalAlignment = Center ] {
+            TextBlock [ Text = "Revoke" ]
         }
     }
 

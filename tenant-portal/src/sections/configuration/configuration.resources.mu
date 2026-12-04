@@ -52,41 +52,30 @@ resources ConfigurationResources {
             }
 
             ScrollViewer [ HorizontalScrollEnabled = false, Visibility = $IsPopulated << ToVisibility ] {
-                StackPanel [ Orientation = Vertical ] {
-                    Grid [ Style = @TenantTableColumns ] {
-                        ColumnDefinitions {
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                            ColumnDefinition [ Width = GridLength.Star ]
-                        }
-                        TextBlock [ Grid.Column = 0, Text = "Component", Style = @TenantTableLinkHeader ]
-                        TextBlock [ Grid.Column = 1, Text = "Head", Style = @TenantTableHeader ]
-                        TextBlock [ Grid.Column = 2, Text = "Applied", Style = @TenantTableHeader ]
+                DataGrid [ HorizontalAlignment = Stretch, ItemsSource = $Rows ] {
+                    Columns {
+                        DataGridTemplateColumn [ Header = "Component", MinWidth = 120, CellTemplate = @ConfigurationComponentCell ]
+                        DataGridTextColumn     [ Header = "Head",      MinWidth = 100, BindingPath = "HeadText" ]
+                        DataGridTemplateColumn [ Header = "Applied",   MinWidth = 140, CellTemplate = @ConfigurationTargetsCell ]
                     }
-                    ListBox [ Style = @TenantTableList, HorizontalAlignment = Stretch, ItemsSource = $Rows,
-                              ItemTemplate = @ConfigurationComponentRowTemplate ]
                 }
             }
         }
     }
 
-    // A component row; the name opens the component's page.
-    DataTemplate x:key="ConfigurationComponentRowTemplate" [ DataType = ConfigurationComponentRowViewModel ] {
-        Grid [ Style = @TenantTableColumns ] {
-            ColumnDefinitions {
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
-                ColumnDefinition [ Width = GridLength.Star ]
+    // A component's name and version; the name opens the component's page.
+    DataTemplate x:key="ConfigurationComponentCell" [ DataType = ConfigurationComponentRowViewModel ] {
+        StackPanel [ Orientation = Vertical, VerticalAlignment = Center ] {
+            Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
+                TextBlock [ Text = $Component, Style = @UiLabel ]
             }
-            StackPanel [ Grid.Column = 0, Orientation = Vertical, VerticalAlignment = Center ] {
-                Button [ Variant = Ghost, Command = $OpenCommand, HorizontalAlignment = Left ] {
-                    TextBlock [ Text = $Component, Style = @UiLabel ]
-                }
-                TextBlock [ Text = $ComponentVersion, Style = @Code, Foreground = @Fg2, Margin = (18,0,0,0) ]
-            }
-            TextBlock [ Grid.Column = 1, Text = $HeadText, Foreground = @Fg1, VerticalAlignment = Center ]
-            TextBlock [ Grid.Column = 2, Text = $TargetsText, Foreground = @Fg1, TextWrapping = Wrap, VerticalAlignment = Center ]
+            TextBlock [ Text = $ComponentVersion, Style = @Code, Foreground = @Fg2, Margin = (18,0,0,0) ]
         }
+    }
+
+    // Where the component is applied (wraps).
+    DataTemplate x:key="ConfigurationTargetsCell" [ DataType = ConfigurationComponentRowViewModel ] {
+        TextBlock [ Text = $TargetsText, Foreground = @Fg1, TextWrapping = Wrap, VerticalAlignment = Center ]
     }
 
     DataTemplate [ DataType = ComponentConfigurationPageViewModel ] {
