@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { AutomationPolicy } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { AppSessionWire } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { EnvStatus, EnvType, SecurityRoleKind, Template, TeamMemberOrigin, TenantEventType } from '../src/tenant-types.js'
 import type { AccountDto, AgentApprovalDto, AutomationActionDto, AutomationPolicyDto, EnvironmentDto, GrantDto, GrantMutationDto, HiveDto, HiveHealthDto, HiveRolloutDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto } from '../src/tenant-types.js'
@@ -128,6 +127,8 @@ export class FakeTenantControlPlane
     private static readonly NotPendingError = 'approval_not_pending'
     private static readonly InvalidPolicyError = 'invalid_policy'
     private static readonly AboveCeilingProblem = 'setting above the ceiling: '
+    private static readonly InvalidDocumentProblem = 'Invalid automation policy document'
+    private static readonly SchemaVersion = 1
     private static readonly Levels: readonly string[] = ['none', 'supervised', 'autonomous']
     // The catalogue: one Supervised action (the one ceiling with a choice of settings).
     public readonly ActionsList: AutomationActionDto[] = [
@@ -581,14 +582,10 @@ export class FakeTenantControlPlane
         }
         if (path === F.AutomationPolicyPath && method === F.MethodPut)
         {
-            // The console's own strict parse (app-host's AutomationPolicy.FromJson): a document it refuses is a 400.
-            try
+            // The console's strict parse (app-host's AutomationPolicy.FromJson): a document it refuses is a 400.
+            if (!F.IsPolicyDocument(body))
             {
-                AutomationPolicy.FromJson(body)
-            }
-            catch (e)
-            {
-                F.Json(res, 400, { error: F.InvalidPolicyError, problems: [(e as Error).message] })
+                F.Json(res, 400, { error: F.InvalidPolicyError, problems: [F.InvalidDocumentProblem] })
                 return
             }
             const policy = body as AutomationPolicyDto
@@ -641,6 +638,24 @@ export class FakeTenantControlPlane
             }
         }
         F.Json(res, 200, approval)
+    }
+
+    // The shape app-host's AutomationPolicy.FromJson insists on: schema 1, a boolean `enabled`, settings of three strings,
+    // numeric lifetimes, and the audit fields present (null or a string). The server e2e pins the real parser.
+    private static IsPolicyDocument(body: unknown): boolean
+    {
+        const F = FakeTenantControlPlane
+        if (typeof body !== 'object' || body === null || Array.isArray(body))
+        {
+            return false
+        }
+        const doc = body as Record<string, unknown>
+        const nullOrString = (value: unknown): boolean => value === null || typeof value === 'string'
+        return doc.schema === F.SchemaVersion && typeof doc.enabled === 'boolean'
+            && Array.isArray(doc.settings) && doc.settings.every(s => typeof s === 'object' && s !== null
+                && ['action', 'principal', 'level'].every(k => typeof (s as Record<string, unknown>)[k] === 'string'))
+            && typeof doc.ticketLifetimeMs === 'number' && typeof doc.pendingLifetimeMs === 'number'
+            && nullOrString(doc.updatedBy) && nullOrString(doc.updatedAt)
     }
 
     private async HandleCreate(req: IncomingMessage, res: ServerResponse): Promise<void>

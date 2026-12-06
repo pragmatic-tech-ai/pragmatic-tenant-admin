@@ -243,6 +243,7 @@ export class AutomationPageViewModel extends TenantPageViewModel
         const L = this.loaded
         if (await this.Persist(AutomationPageViewModel.Document(next, L.settings, L.ticketLifetimeMs, L.pendingLifetimeMs)))
         {
+            this.SetEnabled(next)
             await this.ReloadPolicy()
         }
     }

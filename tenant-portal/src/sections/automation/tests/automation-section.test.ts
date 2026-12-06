@@ -213,6 +213,18 @@ describe('Automation section', () =>
         assert.deepEqual([fx.Api.SavedPolicy?.enabled, fx.Api.SavedPolicy?.settings, fx.Api.SavedPolicy?.ticketLifetimeMs], [false, [{ action: Fixture.Create, principal: '*', level: 'none' }], 2 * Fixture.DayMs])
     })
 
+    it('a saved kill switch shows its new state even when the re-read after it fails', async () =>
+    {
+        const fx = new Fixture()
+        const page = await fx.Load()
+        fx.Api.FailNext.set('AutomationPolicy', [new ApiError(503, 'The console is unavailable.')])
+        page.ToggleEnabledCommand.Execute()
+        await fx.ConfirmDialog()
+        assert.equal(fx.Api.SavedPolicy?.enabled, false)
+        assert.equal(page.Enabled, false)
+        assert.equal(page.CommandErrorText, 'The console is unavailable.')
+    })
+
     it('a failed kill-switch save leaves the switch as it was and says why', async () =>
     {
         const fx = new Fixture()
