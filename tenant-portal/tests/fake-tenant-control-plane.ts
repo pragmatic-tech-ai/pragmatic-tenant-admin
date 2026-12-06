@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AppSessionWire } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { EnvStatus, EnvType, SecurityRoleKind, Template, TeamMemberOrigin, TenantEventType } from '../src/tenant-types.js'
-import type { AccountDto, EnvironmentDto, GrantDto, GrantMutationDto, HiveDto, HiveHealthDto, HiveRolloutDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto } from '../src/tenant-types.js'
+import type { AccountDto, AgentApprovalDto, AutomationActionDto, AutomationPolicyDto, EnvironmentDto, GrantDto, GrantMutationDto, HiveDto, HiveHealthDto, HiveRolloutDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto } from '../src/tenant-types.js'
 
 // Serves the built dist/ statically and fakes the 7a tenant surface with canned
 // data, recording every mutating call. GATED: used only by the Playwright spec.
@@ -108,6 +108,42 @@ export class FakeTenantControlPlane
         '.ico': 'image/x-icon',
         '.woff2': 'font/woff2',
     }
+
+    // Agent automation (Lane C3b): the console's /tenant-api/automation surface.
+    public static readonly AutomationPrefix = '/tenant-api/automation/'
+    public static readonly AutomationActionsPath = '/tenant-api/automation/actions'
+    public static readonly AutomationPolicyPath = '/tenant-api/automation/policy'
+    public static readonly AgentApprovalsPath = '/tenant-api/automation/approvals'
+    public static readonly ApproveSuffix = '/approve'
+    public static readonly RefuseSuffix = '/refuse'
+    public static readonly AgentApprovalId = 'apr-1'
+    public static readonly AgentApprovalAction = 'tenant.environment.create'
+    public static readonly AgentApprovalPath = '/tenant-api/environments'
+    public static readonly PendingStatus = 'pending'
+    private static readonly StatusQueryKey = 'status'
+    private static readonly EnvironmentAdminRole = 'environment-admin'
+    private static readonly EnvironmentAdminLabel = 'Environment admin'
+    private static readonly ForbiddenMessage = 'Forbidden'
+    private static readonly NotPendingError = 'approval_not_pending'
+    private static readonly InvalidPolicyError = 'invalid_policy'
+    private static readonly AboveCeilingProblem = 'setting above the ceiling: '
+    private static readonly InvalidDocumentProblem = 'Invalid automation policy document'
+    private static readonly SchemaVersion = 1
+    private static readonly Levels: readonly string[] = ['none', 'supervised', 'autonomous']
+    // The catalogue: one Supervised action (the one ceiling with a choice of settings).
+    public readonly ActionsList: AutomationActionDto[] = [
+        { action: FakeTenantControlPlane.AgentApprovalAction, method: 'POST', pattern: FakeTenantControlPlane.AgentApprovalPath, ceiling: 'supervised', level: 'supervised' },
+    ]
+    public Policy: AutomationPolicyDto = { schema: 1, enabled: true, settings: [], ticketLifetimeMs: 86400000, pendingLifetimeMs: 604800000, updatedBy: null, updatedAt: null }
+    public readonly AgentApprovals: AgentApprovalDto[] = [{
+        id: FakeTenantControlPlane.AgentApprovalId, status: FakeTenantControlPlane.PendingStatus, action: FakeTenantControlPlane.AgentApprovalAction,
+        method: 'POST', path: FakeTenantControlPlane.AgentApprovalPath, preview: '{"name":"dev1","template":"dev-blank","type":"development"}',
+        submittedAt: '2026-12-06T09:00:00.000Z', expiresAt: '2026-12-13T09:00:00.000Z',
+    }]
+    // Every call to the automation surface, in order (method, path, parsed body).
+    public readonly AutomationCalls: Array<{ method: string; path: string; body: unknown }> = []
+    // True: the session is an environment admin's (no tenant role admin): the automation surface answers 403.
+    public EnvironmentAdmin = false
 
     public readonly TargetCalls: Array<{ subject: string; version: string }> = []
     // False: /tenant-auth/session answers 401 (the portal redirects to the IdP).
@@ -453,7 +489,9 @@ export class FakeTenantControlPlane
         {
             const session: AppSessionWire = {
                 subject: FakeTenantControlPlane.PrincipalId,
-                claims: { tenant: [FakeTenantControlPlane.TenantId], email: [FakeTenantControlPlane.UserEmail], roles: [FakeTenantControlPlane.AdminRole], app_roles: [] },
+                claims: this.EnvironmentAdmin
+                    ? { tenant: [FakeTenantControlPlane.TenantId], email: [FakeTenantControlPlane.UserEmail], roles: [], app_roles: [FakeTenantControlPlane.EnvironmentAdminRole] }
+                    : { tenant: [FakeTenantControlPlane.TenantId], email: [FakeTenantControlPlane.UserEmail], roles: [FakeTenantControlPlane.AdminRole], app_roles: [] },
             }
             FakeTenantControlPlane.Json(res, 200, session)
             return
@@ -463,10 +501,10 @@ export class FakeTenantControlPlane
             const profile: TenantProfileDto = {
                 principalId: FakeTenantControlPlane.PrincipalId,
                 email: FakeTenantControlPlane.UserEmail,
-                roleLabel: FakeTenantControlPlane.OwnerRoleLabel,
+                roleLabel: this.EnvironmentAdmin ? FakeTenantControlPlane.EnvironmentAdminLabel : FakeTenantControlPlane.OwnerRoleLabel,
                 tenant: { id: FakeTenantControlPlane.TenantId, displayName: FakeTenantControlPlane.TenantDisplayName, organisation: FakeTenantControlPlane.OrganisationName },
                 hive: { id: FakeTenantControlPlane.HiveOneId, displayName: FakeTenantControlPlane.HiveDisplayName },
-                capabilities: { envs: true, adopt: true, access: true, settings: true },
+                capabilities: { envs: true, adopt: true, access: !this.EnvironmentAdmin, settings: !this.EnvironmentAdmin },
                 ownerContact: FakeTenantControlPlane.OwnerContact
             }
             FakeTenantControlPlane.Json(res, 200, profile)
@@ -475,6 +513,11 @@ export class FakeTenantControlPlane
         if (path === FakeTenantControlPlane.EmailDomainsPath)
         {
             FakeTenantControlPlane.Json(res, 200, { domains: [], editable: true, inHive: false, pending: [] })
+            return
+        }
+        if (path.startsWith(FakeTenantControlPlane.AutomationPrefix))
+        {
+            await this.HandleAutomation(method, req, res)
             return
         }
         if (path === FakeTenantControlPlane.HivesPath)
@@ -514,6 +557,105 @@ export class FakeTenantControlPlane
             return
         }
         await this.Serve(path, res)
+    }
+
+    // The automation surface as the console answers it: the catalogue `{ actions }`, the policy (a PUT replaces it; a
+    // setting above its action's ceiling is a 400 with problems), the approvals `{ approvals }` (by status), one approval,
+    // and approve / refuse (a 409 once it is not pending). An environment admin gets 403 everywhere.
+    private async HandleAutomation(method: string, req: IncomingMessage, res: ServerResponse): Promise<void>
+    {
+        const F = FakeTenantControlPlane
+        const url = new URL(req.url ?? F.RootPath, 'http://' + F.HostLocal)
+        const path = url.pathname
+        const raw = method === F.MethodGet ? F.Empty : await F.ReadBody(req)
+        const body: unknown = raw === F.Empty ? undefined : JSON.parse(raw)
+        this.AutomationCalls.push({ method, path, body })
+        if (this.EnvironmentAdmin)
+        {
+            F.Json(res, 403, { error: F.ForbiddenMessage })
+            return
+        }
+        if (path === F.AutomationActionsPath)
+        {
+            F.Json(res, 200, { actions: this.ActionsList })
+            return
+        }
+        if (path === F.AutomationPolicyPath && method === F.MethodPut)
+        {
+            // The console's strict parse (app-host's AutomationPolicy.FromJson): a document it refuses is a 400.
+            if (!F.IsPolicyDocument(body))
+            {
+                F.Json(res, 400, { error: F.InvalidPolicyError, problems: [F.InvalidDocumentProblem] })
+                return
+            }
+            const policy = body as AutomationPolicyDto
+            const problems = policy.settings
+                .filter(setting => F.Levels.indexOf(setting.level) > F.Levels.indexOf(this.ActionsList.find(a => a.action === setting.action)?.ceiling ?? F.Empty))
+                .map(setting => F.AboveCeilingProblem + setting.action)
+            if (problems.length > 0)
+            {
+                F.Json(res, 400, { error: F.InvalidPolicyError, problems })
+                return
+            }
+            this.Policy = { ...policy, updatedBy: F.PrincipalId, updatedAt: '2026-12-06T10:00:00.000Z' }
+            F.Json(res, 200, this.Policy)
+            return
+        }
+        if (path === F.AutomationPolicyPath)
+        {
+            F.Json(res, 200, this.Policy)
+            return
+        }
+        if (path === F.AgentApprovalsPath)
+        {
+            const status = url.searchParams.get(F.StatusQueryKey)
+            F.Json(res, 200, { approvals: this.AgentApprovals.filter(a => status === null || a.status === status) })
+            return
+        }
+        const approve = path.endsWith(F.ApproveSuffix)
+        const refuse = path.endsWith(F.RefuseSuffix)
+        const tail = path.slice(F.AgentApprovalsPath.length + 1)
+        const id = decodeURIComponent(approve ? tail.slice(0, -F.ApproveSuffix.length) : refuse ? tail.slice(0, -F.RefuseSuffix.length) : tail)
+        const approval = this.AgentApprovals.find(a => a.id === id)
+        if (approval === undefined)
+        {
+            F.Json(res, 404, { error: 'not_found' })
+            return
+        }
+        if ((approve || refuse) && method === F.MethodPost)
+        {
+            if (approval.status !== F.PendingStatus)
+            {
+                F.Json(res, 409, { error: F.NotPendingError })
+                return
+            }
+            approval.status = approve ? 'approved' : 'refused'
+            approval.resolvedBy = F.PrincipalId
+            approval.resolvedAt = '2026-12-06T10:00:00.000Z'
+            if (refuse)
+            {
+                approval.reason = (body as { reason: string }).reason
+            }
+        }
+        F.Json(res, 200, approval)
+    }
+
+    // The shape app-host's AutomationPolicy.FromJson insists on: schema 1, a boolean `enabled`, settings of three strings,
+    // numeric lifetimes, and the audit fields present (null or a string). The server e2e pins the real parser.
+    private static IsPolicyDocument(body: unknown): boolean
+    {
+        const F = FakeTenantControlPlane
+        if (typeof body !== 'object' || body === null || Array.isArray(body))
+        {
+            return false
+        }
+        const doc = body as Record<string, unknown>
+        const nullOrString = (value: unknown): boolean => value === null || typeof value === 'string'
+        return doc.schema === F.SchemaVersion && typeof doc.enabled === 'boolean'
+            && Array.isArray(doc.settings) && doc.settings.every(s => typeof s === 'object' && s !== null
+                && ['action', 'principal', 'level'].every(k => typeof (s as Record<string, unknown>)[k] === 'string'))
+            && typeof doc.ticketLifetimeMs === 'number' && typeof doc.pendingLifetimeMs === 'number'
+            && nullOrString(doc.updatedBy) && nullOrString(doc.updatedAt)
     }
 
     private async HandleCreate(req: IncomingMessage, res: ServerResponse): Promise<void>

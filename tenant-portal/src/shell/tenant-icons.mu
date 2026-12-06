@@ -15,4 +15,6 @@ resources TenantIcons {
     include "icons/connection.svg"    as ConnectionIcon
     include "icons/configuration.svg" as ConfigurationIcon
     include "icons/approvals.svg"     as ApprovalsIcon
+    include "icons/agent-approvals.svg" as AgentApprovalsIcon
+    include "icons/automation.svg"    as AutomationIcon
 }

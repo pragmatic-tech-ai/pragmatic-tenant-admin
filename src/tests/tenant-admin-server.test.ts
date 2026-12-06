@@ -19,7 +19,7 @@ import { HttpRolloutClient } from '../tenant-api/http-rollout-client.js'
 import { InClusterEnvironmentReach } from '../in-cluster-environment-reach.js'
 import { InClusterServiceAccount, KubeHttpsTransport, NodeExecFile, NodeProcessSpawner } from '@pragmatic-tech-ai/pragmatic-kube'
 import { PinnedImageVerifier } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
-import { SessionStore, SignedInIdentity, RouteTable, RequestContext } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { SignedInIdentity, RouteTable, RequestContext } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { PgSession } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { SqlTestSessions } from '@pragmatic-tech-ai/pragmatic-realm-adapters/testing'
 import { TenantAdminDatabase, TenantAdminRegistry } from '../tenant-admin-database.js'
@@ -585,7 +585,8 @@ describe('TenantAdminServer', () =>
     it('a connected engine serves its intent endpoint on its own listener; the public listener has no route for its path', async () =>
     {
         const saRoot = writePod()
-        const podEnv = { ...env(), [Names.ServiceHostVar]: Names.ServiceHost, PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: 'system:serviceaccount:pragmatic-system:pragmatic-hive-h1-agent' }
+        // No portal bundle (an empty folder): a built tenant-portal would answer the unknown POST itself (405), not routing.
+        const podEnv = { ...env(), [Names.ServiceHostVar]: Names.ServiceHost, PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: 'system:serviceaccount:pragmatic-system:pragmatic-hive-h1-agent', [TenantAdminEnv.PortalDir]: root }
         const composition = await new TenantAdminServer(TenantAdminServer.ReadConfig(env()), new FakeRolloutClient()).Compose(podEnv, saRoot, () => undefined, db)
         const intents = composition.intents
         assert.ok(intents !== undefined, 'the endpoint is composed')

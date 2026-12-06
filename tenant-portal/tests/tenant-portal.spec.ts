@@ -50,8 +50,26 @@ class TenantText
     public static readonly Favicon = '/favicon.ico'
     // Each rail section's page title (its H3), in RailEntry order.
     public static readonly SectionTitles: readonly string[] = [
-        'Overview', 'Environments', 'Users & Access', 'Releases', 'Settings', 'Configuration', 'Connection status',
+        'Overview', 'Environments', 'Users & Access', 'Releases', 'Settings', 'Configuration', 'Connection status', 'Approvals',
+        'Agent approvals', 'Automation',
     ]
+    // Agent automation (Lane C3b).
+    public static readonly AgentApprovalsSubtitle = 'Requests your agents queued for a supervised action in this console. Review each one, then approve or refuse it; an approved request runs once, when the agent sends it again.'
+    public static readonly Approve = 'Approve'
+    public static readonly Refuse = 'Refuse'
+    public static readonly RefuseReasonPlaceholder = 'e.g. not during the release freeze'
+    public static readonly RefuseReason = 'not during the freeze'
+    public static readonly ApprovedStatus = 'approved'
+    public static readonly TurnOff = 'Turn off'
+    public static readonly TurnOn = 'Turn on'
+    public static readonly KillSwitchDialogStart = /^Turn automation off\?/
+    public static readonly DefaultSetting = 'Default (= ceiling)'
+    public static readonly NoneLevel = 'None'
+    public static readonly NoneValue = 'none'
+    public static readonly StarPrincipal = '*'
+    public static readonly Post = 'POST'
+    public static readonly Put = 'PUT'
+    public static readonly PathSeparator = '/'
     // Text a template shows only when a binding or a label formatter failed.
     public static readonly BrokenBinding = /undefined|\[object Object\]|NaN/
 }
@@ -66,6 +84,9 @@ enum RailEntry
     Settings,
     Configuration,
     Connection,
+    Approvals,
+    AgentApprovals,
+    Automation,
 }
 
 // Mural renders the app as SVG, except TextBoxes, which are native <input>s
@@ -127,10 +148,37 @@ class TenantSteps
         await expect(input).toHaveValue(text)
     }
 
-    public static async OpenSection(page: Page, entry: RailEntry): Promise<void>
+    // Clicks the rail where `entry` sits in the full rail (whatever, if anything, is there now).
+    public static async ClickRailSlot(page: Page, entry: RailEntry): Promise<void>
     {
         await page.mouse.click(TenantSteps.RailCenterX, TenantSteps.RailFirstCenterY + TenantSteps.RailPitch * entry)
+    }
+
+    public static async OpenSection(page: Page, entry: RailEntry): Promise<void>
+    {
+        await TenantSteps.ClickRailSlot(page, entry)
         await expect(TenantSteps.Visible(page, TenantText.SectionTitles[entry]!)).toBeVisible()
+    }
+
+    // Clicks the lowest visible exact match at its centre, as a person would (a dialog's button sits below the row's
+    // button of the same name).
+    public static async ClickLowest(page: Page, text: string): Promise<void>
+    {
+        const matches = TenantSteps.Text(page, text).filter({ visible: true })
+        let lowest: { x: number; y: number; width: number; height: number } | null = null
+        for (let i = 0; i < await matches.count(); i++)
+        {
+            const box = await matches.nth(i).boundingBox()
+            if (box !== null && (lowest === null || box.y > lowest.y))
+            {
+                lowest = box
+            }
+        }
+        if (lowest === null)
+        {
+            throw new Error(TenantSteps.NoLabelBox + text)
+        }
+        await page.mouse.click(lowest.x + lowest.width / 2, lowest.y + lowest.height / 2)
     }
 
     public static async Boot(page: Page, base: string): Promise<void>
@@ -174,7 +222,7 @@ test.describe('tenant admin portal', () =>
     {
         await TenantSteps.Boot(page, base)
         for (const entry of [RailEntry.Environments, RailEntry.UsersAccess, RailEntry.Releases, RailEntry.Settings,
-            RailEntry.Connection, RailEntry.Overview])
+            RailEntry.Connection, RailEntry.AgentApprovals, RailEntry.Automation, RailEntry.Overview])
         {
             await TenantSteps.OpenSection(page, entry)
             await TenantSteps.ExpectNoBrokenText(page)
@@ -308,5 +356,75 @@ test.describe('tenant admin portal', () =>
         await expect.poll(() => fake.LogoutCalls).toBe(1)
         await expect(page.getByText(FakeTenantControlPlane.IdpPageText)).toBeVisible()
         expect(fake.BeginLoginCalls).toBe(1)
+    })
+    test('Agent approvals: a tenant admin approves a pending agent request and it is resolved', async ({ page }) =>
+    {
+        await TenantSteps.Boot(page, base)
+        await TenantSteps.OpenSection(page, RailEntry.AgentApprovals)
+        await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
+        await expect(TenantSteps.Visible(page, FakeTenantControlPlane.AgentApprovalAction)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.Approve)
+        await expect(TenantSteps.Visible(page, TenantText.Cancel)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.Approve)
+        await expect.poll(() => fake.AutomationCalls.find(c => c.method === TenantText.Post && c.path === FakeTenantControlPlane.AgentApprovalsPath + TenantText.PathSeparator + FakeTenantControlPlane.AgentApprovalId + FakeTenantControlPlane.ApproveSuffix)).toBeDefined()
+        await expect(TenantSteps.Visible(page, TenantText.ApprovedStatus)).toBeVisible()
+        await expect(TenantSteps.Text(page, TenantText.Approve).filter({ visible: true })).toHaveCount(0)
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('Agent approvals: a tenant admin refuses with a reason', async ({ page }) =>
+    {
+        await TenantSteps.Boot(page, base)
+        await TenantSteps.OpenSection(page, RailEntry.AgentApprovals)
+        await expect(TenantSteps.Visible(page, TenantText.Refuse)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.Refuse)
+        await TenantSteps.TypeInto(page, TenantText.RefuseReasonPlaceholder, TenantText.RefuseReason)
+        await TenantSteps.ClickLowest(page, TenantText.Refuse)
+        await expect.poll(() => fake.AutomationCalls.find(c => c.method === TenantText.Post && c.path.endsWith(FakeTenantControlPlane.RefuseSuffix))?.body).toEqual({ reason: TenantText.RefuseReason })
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('Automation: lowering a setting saves it in the policy document', async ({ page }) =>
+    {
+        await TenantSteps.Boot(page, base)
+        await TenantSteps.OpenSection(page, RailEntry.Automation)
+        await expect(TenantSteps.Visible(page, FakeTenantControlPlane.AgentApprovalAction)).toBeVisible()
+        await TenantSteps.Click(page, TenantText.DefaultSetting)
+        await TenantSteps.ClickLowest(page, TenantText.NoneLevel)
+        await TenantSteps.Click(page, TenantText.SaveButton)
+        await expect.poll(() => (fake.AutomationCalls.filter(c => c.method === TenantText.Put && c.path === FakeTenantControlPlane.AutomationPolicyPath).pop()?.body as { settings?: unknown } | undefined)?.settings)
+            .toEqual([{ action: FakeTenantControlPlane.AgentApprovalAction, principal: TenantText.StarPrincipal, level: TenantText.NoneValue }])
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('Automation: the kill switch turns off (confirmed) and back on, each persisted at once', async ({ page }) =>
+    {
+        await TenantSteps.Boot(page, base)
+        await TenantSteps.OpenSection(page, RailEntry.Automation)
+        await expect(TenantSteps.Visible(page, TenantText.TurnOff)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.TurnOff)
+        await expect(page.getByText(TenantText.KillSwitchDialogStart).filter({ visible: true }).first()).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.TurnOff)
+        await expect.poll(() => (fake.AutomationCalls.filter(c => c.method === TenantText.Put).pop()?.body as { enabled?: boolean } | undefined)?.enabled).toBe(false)
+        await expect(TenantSteps.Visible(page, TenantText.TurnOn)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.TurnOn)
+        await expect.poll(() => (fake.AutomationCalls.filter(c => c.method === TenantText.Put).pop()?.body as { enabled?: boolean } | undefined)?.enabled).toBe(true)
+        await expect(TenantSteps.Visible(page, TenantText.TurnOff)).toBeVisible()
+        expect(fake.AutomationCalls.filter(c => c.method === TenantText.Put).length).toBe(2)
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('an environment admin sees neither Agent approvals nor Automation, and never calls the automation surface', async ({ page }) =>
+    {
+        fake.EnvironmentAdmin = true
+        await TenantSteps.Boot(page, base)
+        await expect(TenantSteps.Text(page, TenantText.SectionTitles[RailEntry.AgentApprovals]!)).toHaveCount(0)
+        await expect(TenantSteps.Text(page, TenantText.SectionTitles[RailEntry.Automation]!)).toHaveCount(0)
+        // The rail ends at the platform's Approvals: the next two slots open nothing (the Overview stays).
+        await TenantSteps.ClickRailSlot(page, RailEntry.AgentApprovals)
+        await TenantSteps.ClickRailSlot(page, RailEntry.Automation)
+        await expect(TenantSteps.Visible(page, TenantText.OverviewSubtitle)).toBeVisible()
+        await expect(TenantSteps.Text(page, TenantText.AgentApprovalsSubtitle)).toHaveCount(0)
+        expect(fake.AutomationCalls).toEqual([])
     })
 })

@@ -31,6 +31,8 @@ export class TenantSessionService extends AppSessionService
     private static readonly ActivityTemplate = 'Activity ({count})'
     private static readonly CountToken = '{count}'
     private static readonly Blank = ''
+    // The tenant role that resolves agent approvals and edits the automation policy (the server's resolver role).
+    private static readonly TenantAdminRole = 'admin'
 
     private profile: TenantProfileDto | undefined
     private capabilities = new AdminCapabilities(undefined)
@@ -90,6 +92,13 @@ export class TenantSessionService extends AppSessionService
         return this.profile?.email ?? (super.Email || this.TenantId)
     }
 
+    // How the page names a principal of this tenant's realm: the signed-in one by their email, anyone else by the account
+    // id the console recorded (the console keeps no directory of other people's emails).
+    public NameOf(principalId: string): string
+    {
+        return principalId === this.PrincipalId && this.Email.length > 0 ? this.Email : principalId
+    }
+
     public get RoleLabel(): string
     {
         return this.profile?.roleLabel ?? TenantSessionService.Blank
@@ -120,6 +129,13 @@ export class TenantSessionService extends AppSessionService
     public get OwnerContact(): string
     {
         return this.profile?.ownerContact ?? TenantSessionService.DefaultWhom
+    }
+
+    // Whether the session holds the tenant role admin (its `roles` claim, as the console's gate refreshed it): the
+    // sections for agent automation show only then. The server stays the gate.
+    public get IsTenantAdmin(): boolean
+    {
+        return this.Session?.HasRole(TenantSessionService.TenantAdminRole) === true
     }
 
     public Can(capability: AdminCapability): boolean

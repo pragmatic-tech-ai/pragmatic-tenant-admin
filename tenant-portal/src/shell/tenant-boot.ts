@@ -4,6 +4,7 @@ import { ApiError, AppShellBoot, BrowserPage, BrowserShellMount, type AppSession
 import { TenantApiClient } from '../tenant-api-client.js'
 import type { TenantProfileDto } from '../tenant-types.js'
 import { TenantLiveUpdateBridge } from './tenant-live-update-bridge.js'
+import { TenantNavigationService } from './tenant-navigation-service.js'
 import { TenantSessionService } from './tenant-session-service.js'
 import { TenantSignInHost } from './tenant-sign-in-host.js'
 
@@ -93,7 +94,13 @@ export class TenantApplications implements IShellApplications<Application>
     {
         const tenantSession = services.getRequired(TenantSessionService.Key)
         tenantSession.Initialize(client, session, reloader, undefined, profile)
-        const bridge = new TenantLiveUpdateBridge(services.getRequired(NavigationService.Key), tenantSession)
+        const navigation = services.getRequired(NavigationService.Key)
+        // Hide the tenant-admin-only rail sections (Agent approvals, Automation) from anyone else, now the role is known.
+        if (navigation instanceof TenantNavigationService)
+        {
+            navigation.ApplyRoleVisibility(tenantSession.IsTenantAdmin)
+        }
+        const bridge = new TenantLiveUpdateBridge(navigation, tenantSession)
         client.OnEvent(ev =>
         {
             bridge.OnEvent(ev).catch((e: unknown) => console.error(TenantApplications.LiveUpdateFailed, e))

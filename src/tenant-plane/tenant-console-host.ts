@@ -6,7 +6,11 @@ import {
     AppHost,
     AppHostConfig,
     AuditTrail,
+    AutomationCeiling,
+    AutomationEndpoint,
+    CatalogueConsole,
     HostAllowList,
+    HttpMethod,
     MuralBundle,
     OidcLoginEndpoint,
     RouteAuth,
@@ -14,6 +18,7 @@ import {
     UpgradeRefusal,
     WsTicketEndpoint,
     type AppHostConfigOptions,
+    type AutomationGate,
     type IAuditRepository,
     type SessionRecord,
     type SocketContext,
@@ -27,6 +32,7 @@ import { DesktopRelay } from './tenant-auth/desktop-relay.js'
 import type { IPrincipalConnections } from './tenant-auth/tenant-principal-sessions.js'
 import type { TenantHostResolver } from './tenant-auth/tenant-host-resolver.js'
 import type { TenantPlane } from './tenant-auth/tenant-plane.js'
+import { TenantRoles } from './tenant-auth/tenant-roles.js'
 import { TenantSessionClaims, TenantSessions, type TenantSession } from './tenant-auth/tenant-sessions.js'
 import { TenantEventType } from './tenant-api/tenant-events.js'
 import { TenantLogSocket } from './tenant-api/tenant-log-socket.js'
@@ -96,6 +102,13 @@ export interface TenantConsoleHostOptions
     readonly Registration?: ConsoleRegistration
     /** The audit trail of the console's routes; without it nothing is audited. */
     readonly Audit?: IAuditRepository
+    /**
+     * The automation gate (agentic identities C1) over the console's policy and approval stores: decides every service
+     * principal's governed request (run, refuse-and-point, queue an approval, redeem one) and mounts the automation
+     * endpoint at `/tenant-api/automation` (resolver: the tenant role `admin`). The in-hive console always wires it
+     * (TenantAdminServer); optional only so unit tests build a host without it.
+     */
+    readonly Automation?: AutomationGate
     /** Behind a trusted reverse proxy: the last x-forwarded-for / x-forwarded-proto hop is honoured. */
     readonly TrustedProxy?: boolean
 }
@@ -129,6 +142,12 @@ export class TenantConsoleHost implements IPrincipalConnections
     public static readonly TicketPath = '/tenant-api/ws-ticket'
     public static readonly EventsPath = '/tenant-api/events'
     public static readonly LogsStreamPath = '/tenant-api/environments/:name/logs/stream'
+    /** The session plumbing's catalogue actions (Autonomous, as on every console: they end or ticket the caller's own
+     *  session; a service session is never stored, so its logout ends nothing and its ticket redeems to no socket). */
+    public static readonly ActionLogout = 'tenant.session.logout'
+    public static readonly ActionWsTicket = 'tenant.session.ws-ticket'
+    /** Where the automation endpoint (catalogue, policy, approvals) is mounted. */
+    public static readonly AutomationPrefix = '/tenant-api/automation'
     private static readonly NameParam = 'name'
     private static readonly IndexFile = 'index.html'
     private static readonly HostHeader = 'host'
@@ -218,6 +237,7 @@ export class TenantConsoleHost implements IPrincipalConnections
             Problems: new TenantConsoleProblems(),
             DenialLimiter: plane.sessions.Denials,
             Tickets: plane.sessions.Tickets,
+            Automation: o.Automation,
         })
         await appHost.Listen(port, host)
         this.appHost = appHost
@@ -274,22 +294,47 @@ export class TenantConsoleHost implements IPrincipalConnections
         const C = TenantConsoleHost
         const plane = this.options.Plane
         const table = new RouteTable()
-        new OidcLoginEndpoint(plane.relyingParty, plane.clients, plane.gate, {
+        C.MountSignIn(table, new OidcLoginEndpoint(plane.relyingParty, plane.clients, plane.gate, {
             BeginPath: C.BeginPath,
             CallbackPath: C.CallbackPath,
             Policy: TenantSessions.ConsolePolicy,
             SessionPaths: { Session: C.SessionPath, Logout: C.LogoutPath },
-        }).Register(table)
-        new WsTicketEndpoint(plane.sessions.Tickets).Register(table, C.TicketPath)
+        }))
+        new WsTicketEndpoint(plane.sessions.Tickets).Register(table, C.TicketPath, { ActionId: C.ActionWsTicket, Ceiling: AutomationCeiling.Autonomous })
         plane.api.Register(table)
         plane.configuration?.Register(table)
         plane.desktop?.Register(table, this.options.Registration)
+        // The automation surface: its mutations (policy-set, approval-approve, approval-refuse) are None (Bucket 2), so no
+        // service principal ever loosens its own leash; a human holding the tenant role admin resolves and edits.
+        if (this.options.Automation !== undefined)
+        {
+            new AutomationEndpoint(this.options.Automation, { Console: CatalogueConsole.Tenant, Resolver: { Role: TenantRoles.Admin } }).Register(table, C.AutomationPrefix)
+        }
         table.AddSocket({ Pattern: C.EventsPath, Auth: RouteAuth.Session, Handler: (ws, ctx) => this.AdmitEvents(ws, ctx) })
         table.AddSocket({ Pattern: C.LogsStreamPath, Auth: RouteAuth.Session, Handler: (ws, ctx) => this.AdmitLogs(ws, ctx) })
         // Public on the host and on any Host (TenantHostAllowList admits /desktop/*): the relay authenticates the desktop
         // bearer itself and answers its own refusals before the handshake.
         table.AddSocket({ Pattern: DesktopRelay.Path, Auth: RouteAuth.Public, Admit: req => this.AdmitRelay(req), Handler: (ws, ctx) => this.AttachRelay(ws, ctx) })
         return table
+    }
+
+    /**
+     * Registers the OIDC sign-in surface, cataloguing its one mutation (`POST /tenant-auth/logout`). The endpoint offers no
+     * catalogue tag, so its routes are registered into a scratch table and re-homed, the logout route carrying
+     * `tenant.session.logout` (the pattern the ledger console uses).
+     */
+    private static MountSignIn(table: RouteTable, endpoint: OidcLoginEndpoint): void
+    {
+        const C = TenantConsoleHost
+        const scratch = new RouteTable()
+        endpoint.Register(scratch)
+        for (const route of scratch.All())
+        {
+            const definition = route.Definition
+            table.Add(definition.Method === HttpMethod.Post && definition.Pattern === C.LogoutPath
+                ? { ...definition, ActionId: C.ActionLogout, Ceiling: AutomationCeiling.Autonomous }
+                : definition)
+        }
     }
 
     /**

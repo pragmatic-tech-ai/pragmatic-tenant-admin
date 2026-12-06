@@ -28,6 +28,8 @@ import SettingsModule from "./sections/settings/settings.module.mu.js"
 import ConnectionModule from "./sections/connection/connection.module.mu.js"
 import ApprovalsModule from "./sections/approvals/approvals.module.mu.js"
 import ConfigurationModule from "./sections/configuration/configuration.module.mu.js"
+import AgentApprovalsModule from "./sections/agent-approvals/agent-approvals.module.mu.js"
+import AutomationModule from "./sections/automation/automation.module.mu.js"
 import AppShellResources from "@pragmatic-tech-ai/pragmatic-app-shell"
 import AppResources from "./app.resources.mu.js"
 import ShellResources from "./shell/shell.resources.mu.js"
@@ -59,6 +61,9 @@ Application [ Theme = Pragmatic, Scheme = PragmaticDark ] {
         ConfigurationModule
         ConnectionModule
         ApprovalsModule
+        // Agent automation (tenant admin only; the rail hides both from anyone else).
+        AgentApprovalsModule
+        AutomationModule
     }
 
     resources: {

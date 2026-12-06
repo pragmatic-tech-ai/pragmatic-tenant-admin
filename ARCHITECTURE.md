@@ -1,8 +1,9 @@
 # pragmatic-tenant-admin architecture
 
-The console's composition and its in-hive seams live here; the tenant plane it composes (`TenantPlaneComposer`,
-`TenantConsoleHost`, the tenant API endpoint, sessions, environments, configuration, records, the seed) comes from
-`@pragmatic-tech-ai/pragmatic-tenant-plane`.
+The console's composition and its in-hive seams live here, and so does the tenant plane it composes (`TenantPlaneComposer`,
+`TenantConsoleHost`, the tenant API endpoint, sessions, environments, configuration, records, the seed): it is vendored
+in `src/tenant-plane/` (C5.3 folded the former `@pragmatic-tech-ai/pragmatic-tenant-plane` package into this repository;
+`src/tenant-plane/index.ts` re-exports its modules, and its tests live in `src/tenant-plane/**/tests`).
 
 | File | Role |
 |---|---|
@@ -43,7 +44,7 @@ Tests:
 - `src/tests` (`npm test`): composition, import, the injected IdP, environment reach, the seeded directory, the tenant
   API routes the console mounts, configuration, the descriptor golden and its readers. Its support files are copies made
   at the split (`component-golden.ts`, `component-sources.ts` from pragmatic-server's component tests;
-  `res-recorder.ts`, `tenant-test-sessions.ts`, also copied into pragmatic-tenant-plane's tests).
+  `res-recorder.ts`, `tenant-test-sessions.ts`, with their twins in `src/tenant-plane/tests`).
 - `tests/*.test.ts` (`npm test`): the release module's descriptor equals the pinned digest, one installed copy of TODL, todl-runtime and Mural, and the entry's closure carries none of the dev-box
   drivers.
 - `tests/live/hive-postgres.sh` (hive-laptop WSL, `hive.cmd run --wsl <clone> -- bash tests/live/hive-postgres.sh`): the live
@@ -52,3 +53,48 @@ Tests:
   configuration, never on a missing module.
 - `tenant-portal/src/**/tests` (`npm test` in `tenant-portal`): the portal's view models and services;
   `tenant-portal/tests` holds the Playwright spec (`npm run test:e2e`, against `fake-tenant-control-plane.ts`).
+
+## Automation (agentic identities, Lane C3b)
+
+The console runs app-host's automation model (C1) for service principals of **its own tenant's realm** (service
+accounts the tenant's admin creates there, B1):
+
+- **The bearer** (`src/tenant-plane/tenant-auth/tenant-service-bearer.ts`, `TenantServiceBearer`): an
+  `authorization: Bearer` realm service access token, verified against the console tenant's realm only
+  (`ConsoleTenantId`, resolved as the desktop bearer resolves it; never the realm a token's `iss` names): the issuer
+  exactly, the realm's keys, audience `pragmatic-tenant-admin`, `typ` `at+jwt`, 60 s skew, `exp` ahead, a lifetime of at
+  most 60 minutes, no `sid` / `azp: plexus` requirement, the verified `pragmatic_principal` `service` and `sub`
+  `service:<azp>`. Only a bearer that claims to be a service token is verified at all (a person's desktop bearer never
+  reads the realm); a realm that cannot be reached answers 503. The session it answers is transient: Subject
+  `agent:<azp>`, marked a service principal, the console's tenant, kind `automation`, and **only the token's**
+  `roles` / `app_roles`, no email (the audit names it `agent:<azp>`).
+- **Never bridged** (`TenantSessionGate`, `TenantSessionRules`): an automation session gets the tenant, incarnation
+  (`iat` >= the tenant record's `createdAt`) and host checks, but never `TenantRoleClaims.Bridged`, so neither the owner
+  derivation nor its fail-open to owner (a tenant with no recorded owner) gives it a role (2026-11-25 design Q14). A
+  person's session carrying the service mark is refused, and a request presenting a service token that is refused gets
+  no session at all (never the cookie beside it).
+- **The gate** (`TenantConsoleHostOptions.Automation`): `TenantAdminServer` always builds
+  `new AutomationGate(database.AutomationPolicies(), database.Approvals())` (C1's SQL stores in the console database)
+  and the host passes it to `AppHost` (which asserts the whole table a complete catalogue at construction, so an
+  uncatalogued mutation refuses to boot). It decides every service principal's governed request: run, refuse-and-point
+  (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
+  (`Pragmatic-Approval: <id>`, once; 409 `approval_conflict` otherwise). Human sessions never reach it.
+- **The endpoint**: C1's `AutomationEndpoint` at `/tenant-api/automation` (`actions`, `policy`, `approvals[/:id]`,
+  `approvals/:id/approve|refuse`), console `tenant`, resolver the tenant role `admin`. Its mutations
+  (`tenant.automation.policy-set`, `approval-approve`, `approval-refuse`) are `None`: no service principal edits its own
+  leash or resolves its own approval, whatever its roles.
+- **The catalogue** (the whole composed table is pinned by `src/tests/composed-action-catalogue.test.ts`):
+  `tenant.realm.grant` / `revoke` keep the `None` fallback, with variants keyed on the body's `role`
+  (`EnvironmentGrantRoles`, the env server's exact role names): `grant-ordinary` / `revoke-ordinary` (Editor, Viewer,
+  Maker) `Supervised`, `grant-privileged` / `revoke-privileged` (Owner, Admin) `None`; anything else is the fallback.
+  A connected engine's `tenant.hive.enrol` and `tenant.intent.approve` / `reject` are `None`; the session plumbing
+  (`tenant.session.logout`, `ws-ticket`) `Autonomous`; the desktop sign-in / sign-out `None`. `tenant.realm.set-config`
+  marks `providerSettings` Sensitive (an approval's preview shows `[sensitive]`).
+- **Handlers read the pre-read body**: the gate buffers a service principal's body to digest it, so the tenant API's
+  handlers read through the `RequestContext` (its pre-read body, else the stream).
+- **The portal** (tenant admin only; `TenantSectionService.RequiresTenantAdmin`, applied at boot by
+  `TenantNavigationService.ApplyRoleVisibility`): **Agent approvals** (`tenant-portal/src/sections/agent-approvals/`,
+  the queue with approve / refuse rows, a read-only detail, the one page that polls) and **Automation**
+  (`tenant-portal/src/sections/automation/`, the kill switch persisted at once, settings <= ceiling, per-agent
+  overrides, lifetimes). The existing **Approvals** section stays the platform's intents for this hive.
+- Not here: notifications and owner-bound chat approval (Lane F).

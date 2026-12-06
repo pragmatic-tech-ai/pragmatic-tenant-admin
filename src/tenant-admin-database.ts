@@ -1,7 +1,7 @@
 import type { ISqlSession } from '@pragmatic-tech-ai/todl'
 import { PgSession, SqlOidcFlowStateStore, SqlSecretKeyRing, SqlSecretStore } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { PostgresPoolFactory } from '@pragmatic-tech-ai/pragmatic-realm-custom'
-import { SqlAuditRepository, SqlSessionRepository, SqlThrottleRepository, SqlTicketRepository } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { SqlApprovalRepository, SqlAuditRepository, SqlAutomationPolicyRepository, SqlSessionRepository, SqlThrottleRepository, SqlTicketRepository } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { SqlConfigurationRepository } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { SqlRecordMap, type TenantSessionRepositories } from './tenant-plane/index.js'
 
@@ -40,7 +40,8 @@ export class TenantAdminDatabaseMissingError extends Error
  * The tenant admin console's own Postgres database (A5): one URL, read from the secret file
  * PRAGMATIC_TENANT_ADMIN_DATABASE_URL_FILE, and every store over it: a record map per registry, the session repositories
  * (sessions, WebSocket tickets, throttles), the audit trail, the OIDC flow state, the sealed secrets (the OIDC client
- * secrets, under the master key) and the configuration repository. Opening a store runs its migrations.
+ * secrets, under the master key), the configuration repository, and the automation policy and approvals. Opening a store
+ * runs its migrations.
  */
 export class TenantAdminDatabase
 {
@@ -137,6 +138,18 @@ export class TenantAdminDatabase
     public Configuration(): Promise<SqlConfigurationRepository>
     {
         return SqlConfigurationRepository.Open(this.Session)
+    }
+
+    /** The automation policy (the kill switch, the settings below each ceiling, the approval lifetimes): one row. */
+    public AutomationPolicies(): Promise<SqlAutomationPolicyRepository>
+    {
+        return SqlAutomationPolicyRepository.Open(this.Session)
+    }
+
+    /** The automation approvals a service principal's Supervised actions queue (pruned 90 days after submission). */
+    public Approvals(): Promise<SqlApprovalRepository>
+    {
+        return SqlApprovalRepository.Open(this.Session)
     }
 
     /** Ends the pool when this database opened it. */

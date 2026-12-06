@@ -562,3 +562,51 @@ export type ConfigurationDiffDto = { from: number; to: number; changes: Configur
 
 // One reason a saved document did not validate (a 422's `errors`).
 export type ConfigurationValidationErrorDto = { path: string; message: string }
+
+// --- Agent automation (Lane C3b): the console's AutomationEndpoint at /tenant-api/automation -----------------------------
+
+// One catalogued action with the caller's effective level (GET /tenant-api/automation/actions). `ceiling` is the
+// code-level wall; `level` is what the caller gets now (for a person, the `*` setting).
+export type AutomationActionDto = {
+    action: string
+    method: string
+    pattern: string
+    ceiling: string
+    level: string
+}
+
+// One per-action, per-principal setting (always <= the action's ceiling). `principal` is `*` or a service account id.
+export type AutomationSettingDto = {
+    action: string
+    principal: string
+    level: string
+}
+
+// The automation policy as GET /tenant-api/automation/policy answers it and PUT takes it (schema 1). No settings means
+// every action runs at its ceiling; `enabled: false` is the kill switch. Never changed: `updatedBy` / `updatedAt` null.
+export type AutomationPolicyDto = {
+    schema: number
+    enabled: boolean
+    settings: AutomationSettingDto[]
+    ticketLifetimeMs: number
+    pendingLifetimeMs: number
+    updatedBy?: string | null
+    updatedAt?: string | null
+}
+
+// One agent approval (GET /tenant-api/automation/approvals[/:id]); the preview is already redacted by the server.
+// `status` is pending | approved | refused | used | expired.
+export type AgentApprovalDto = {
+    id: string
+    status: string
+    action: string
+    method: string
+    path: string
+    preview: string
+    submittedAt: string
+    expiresAt: string
+    resolvedBy?: string
+    resolvedAt?: string
+    reason?: string
+    ticketExpiresAt?: string
+}

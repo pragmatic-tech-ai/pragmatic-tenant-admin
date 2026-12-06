@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { TokenVerifierUnavailableError } from '@pragmatic-tech-ai/pragmatic-identity-source-oidc'
-import { HttpMethod, OidcLoginError, RouteAuth, type OidcRelyingParty, type RequestContext, type RouteTable, type SignedInIdentity } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, OidcLoginError, RouteAuth, type OidcRelyingParty, type RequestContext, type RouteTable, type SignedInIdentity } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { ConsoleRegistration } from '../console-registration.js'
 import { PlaneHttp } from '@pragmatic-tech-ai/pragmatic-platform-link'
 import type { ITenantDirectory } from '../tenant-api/tenant-directory.js'
@@ -27,7 +27,7 @@ export interface IDesktopConsoleHosts
 }
 
 /** A /desktop/* route: the method it answers and what runs it. */
-type DesktopRoute = { method: HttpMethod; run: (req: IncomingMessage, res: ServerResponse, ip: string) => Promise<void> }
+type DesktopRoute = { method: HttpMethod; run: (req: IncomingMessage, res: ServerResponse, ip: string) => Promise<void>; action?: string }
 
 /** A read request body: the JSON object (undefined when absent, not JSON or not an object), or that it was over the cap. */
 type DesktopBody = { tooLarge: boolean; value: Record<string, unknown> | undefined }
@@ -80,6 +80,11 @@ export class DesktopEndpoint
     private static readonly SignOutPath = '/desktop/sign-out'
     private static readonly ProfilePath = '/desktop/profile'
     private static readonly TargetsPath = '/desktop/targets'
+    /** The desktop mutations' catalogue actions. The desktop surface is a person's (Plexus) surface, so each is None: no
+     *  service principal ever signs a desktop in or out. */
+    public static readonly ActionSignInBegin = 'tenant.desktop.sign-in-begin'
+    public static readonly ActionSignInComplete = 'tenant.desktop.sign-in-complete'
+    public static readonly ActionSignOut = 'tenant.desktop.sign-out'
     private static readonly RedirectPattern = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/pragmatic-desktop\/callback$/
     private static readonly ChallengePattern = /^[A-Za-z0-9_-]{43}$/
     /** RFC 7636 verifier shape: 43-128 unreserved characters. */
@@ -166,9 +171,9 @@ export class DesktopEndpoint
             : [[DesktopEndpoint.ConsolePath, { method: HttpMethod.Get, run: (req, res, ip) => this.Console(req, res, ip) }]]
         this.routes = new Map<string, DesktopRoute>([
             ...consoleRoutes,
-            [DesktopEndpoint.BeginPath, { method: HttpMethod.Post, run: (req, res, ip) => this.Begin(req, res, ip) }],
-            [DesktopEndpoint.CompletePath, { method: HttpMethod.Post, run: (req, res, ip) => this.Complete(req, res, ip) }],
-            [DesktopEndpoint.SignOutPath, { method: HttpMethod.Post, run: (req, res) => this.Authenticated(req, res, s => this.SignOut(req, res, s)) }],
+            [DesktopEndpoint.BeginPath, { method: HttpMethod.Post, run: (req, res, ip) => this.Begin(req, res, ip), action: DesktopEndpoint.ActionSignInBegin }],
+            [DesktopEndpoint.CompletePath, { method: HttpMethod.Post, run: (req, res, ip) => this.Complete(req, res, ip), action: DesktopEndpoint.ActionSignInComplete }],
+            [DesktopEndpoint.SignOutPath, { method: HttpMethod.Post, run: (req, res) => this.Authenticated(req, res, s => this.SignOut(req, res, s)), action: DesktopEndpoint.ActionSignOut }],
             [DesktopEndpoint.ProfilePath, { method: HttpMethod.Get, run: (req, res) => this.Authenticated(req, res, async s => this.Reply(res, PlaneHttp.StatusOk, this.profile(s))) }],
             [DesktopEndpoint.TargetsPath, { method: HttpMethod.Get, run: (req, res) => this.Authenticated(req, res, async s => this.Reply(res, PlaneHttp.StatusOk, await this.targets.For(s))) }],
         ])
@@ -179,16 +184,19 @@ export class DesktopEndpoint
      * `/desktop/` that answers a known path under another method 405 with `Allow` and anything else 404, so no desktop path
      * ever falls through to the portal bundle. While `registration` says the platform refuses the console, every desktop
      * route but the `/desktop/console` lookup answers 503 with ConsoleRegistration.RefusedBody (no session is touched).
+     * Each desktop mutation carries its catalogue action (None); the catch-all only ever answers 404/405, so it is a read
+     * (outside the catalogue).
      */
     public Register(table: RouteTable, registration?: IConsoleRefusal): void
     {
         for (const [path, route] of this.routes)
         {
-            table.Add({ Method: route.method, Pattern: path, Auth: RouteAuth.Public, Audited: false, BodyLimit: DesktopEndpoint.MaxBodyBytes, Handler: ctx => this.Run(ctx, route, registration) })
+            const catalogue = route.action === undefined ? {} : { ActionId: route.action, Ceiling: AutomationCeiling.None }
+            table.Add({ Method: route.method, Pattern: path, Auth: RouteAuth.Public, Audited: false, ...catalogue, BodyLimit: DesktopEndpoint.MaxBodyBytes, Handler: ctx => this.Run(ctx, route, registration) })
         }
         for (const method of DesktopEndpoint.CatchAllMethods)
         {
-            table.Add({ Method: method, Pattern: DesktopEndpoint.CatchAllPattern, Auth: RouteAuth.Public, Audited: false, BodyLimit: DesktopEndpoint.MaxBodyBytes, Handler: async ctx => this.Unrouted(ctx) })
+            table.Add({ Method: method, Pattern: DesktopEndpoint.CatchAllPattern, Auth: RouteAuth.Public, Audited: false, Reads: true, BodyLimit: DesktopEndpoint.MaxBodyBytes, Handler: async ctx => this.Unrouted(ctx) })
         }
     }
 
