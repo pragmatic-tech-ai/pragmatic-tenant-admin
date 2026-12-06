@@ -1,8 +1,9 @@
 # pragmatic-tenant-admin architecture
 
-The console's composition and its in-hive seams live here; the tenant plane it composes (`TenantPlaneComposer`,
-`TenantConsoleHost`, the tenant API endpoint, sessions, environments, configuration, records, the seed) comes from
-`@pragmatic-tech-ai/pragmatic-tenant-plane`.
+The console's composition and its in-hive seams live here, and so does the tenant plane it composes (`TenantPlaneComposer`,
+`TenantConsoleHost`, the tenant API endpoint, sessions, environments, configuration, records, the seed): it is vendored
+in `src/tenant-plane/` (C5.3 folded the former `@pragmatic-tech-ai/pragmatic-tenant-plane` package into this repository;
+`src/tenant-plane/index.ts` re-exports its modules, and its tests live in `src/tenant-plane/**/tests`).
 
 | File | Role |
 |---|---|
@@ -43,7 +44,7 @@ Tests:
 - `src/tests` (`npm test`): composition, import, the injected IdP, environment reach, the seeded directory, the tenant
   API routes the console mounts, configuration, the descriptor golden and its readers. Its support files are copies made
   at the split (`component-golden.ts`, `component-sources.ts` from pragmatic-server's component tests;
-  `res-recorder.ts`, `tenant-test-sessions.ts`, also copied into pragmatic-tenant-plane's tests).
+  `res-recorder.ts`, `tenant-test-sessions.ts`, with their twins in `src/tenant-plane/tests`).
 - `tests/*.test.ts` (`npm test`): the release module's descriptor equals the pinned digest, one installed copy of TODL, todl-runtime and Mural, and the entry's closure carries none of the dev-box
   drivers.
 - `tests/live/hive-postgres.sh` (hive-laptop WSL, `hive.cmd run --wsl <clone> -- bash tests/live/hive-postgres.sh`): the live
