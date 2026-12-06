@@ -207,6 +207,8 @@ export class TenantApiEndpoint
     private static readonly CreateFailedMessage = 'The environment could not be created'
     private static readonly SentenceEnd = '.'
     private static readonly NoDetail = ''
+    /** What an over-large body reads as (it then fails JSON parsing: a 400). */
+    private static readonly EmptyBody = ''
     private static readonly SentenceSeparator = ' '
     private static readonly CreateFailedRecordedMessage = 'It is listed as failed; delete it before reusing the name.'
     private static readonly CreateFailedLogPrefix = '[tenant-api] environment create failed:'
@@ -285,8 +287,8 @@ export class TenantApiEndpoint
         add(HttpMethod.Get, M.HiveRolloutPath, R.Read, (ctx, s) => this.RouteHiveRollout(ctx.Response, ctx.Param(M.IdParam), s))
         add(HttpMethod.Get, M.HiveHealthPath, R.Read, (ctx, s) => this.RouteHiveHealth(ctx.Response, ctx.Param(M.IdParam), s))
         add(HttpMethod.Get, M.HiveLedgerPath, R.Read, (ctx, s) => this.RouteHiveLedger(ctx.Response, ctx.Param(M.IdParam), s))
-        write(HttpMethod.Post, M.HiveTargetPath, R.Environments, M.ActionHiveTarget, AutomationCeiling.Supervised, (ctx, s) => this.RouteHiveTarget(ctx.Request, ctx.Response, ctx.Param(M.IdParam), s))
-        write(HttpMethod.Post, M.EnvironmentsPath, R.Environments, M.ActionEnvironmentCreate, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvCreate(ctx.Request, ctx.Response, s))
+        write(HttpMethod.Post, M.HiveTargetPath, R.Environments, M.ActionHiveTarget, AutomationCeiling.Supervised, (ctx, s) => this.RouteHiveTarget(ctx, ctx.Response, ctx.Param(M.IdParam), s))
+        write(HttpMethod.Post, M.EnvironmentsPath, R.Environments, M.ActionEnvironmentCreate, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvCreate(ctx, ctx.Response, s))
         for (const action of Object.values(TenantEnvAction))
         {
             write(HttpMethod.Post, M.EnvActionPathPrefix + action, R.Environments, M.ActionEnvironmentActionPrefix + action, AutomationCeiling.Supervised, (ctx, s) => this.RouteEnvAction(ctx.Response, ctx.Param(M.NameParam), action, s))
@@ -300,17 +302,17 @@ export class TenantApiEndpoint
         }
         add(HttpMethod.Get, M.TeamMembersPath, R.Read, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s,
             async name => this.WriteJson(ctx.Response, M.StatusOk, await this.service.AdminListTeamMembers(name, ctx.Param(M.TeamParam)))))
-        write(HttpMethod.Post, M.AccountsPath, R.Admin, M.ActionRealmCreateAccount, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminCreateAccount(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Post, M.AccountsPath, R.Admin, M.ActionRealmCreateAccount, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminCreateAccount(ctx, ctx.Response, name)))
         write(HttpMethod.Delete, M.AccountPath, R.Admin, M.ActionRealmDisableAccount, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, async name =>
         {
             await this.service.AdminDisableAccount(name, ctx.Param(M.PrincipalParam))
             this.WriteJson(ctx.Response, M.StatusOk, { [M.OkKey]: true })
         }))
-        write(HttpMethod.Post, M.GrantsPath, R.Admin, M.ActionRealmGrant, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, true)), undefined, { Variants: M.GrantVariants })
-        write(HttpMethod.Delete, M.GrantsPath, R.Admin, M.ActionRealmRevoke, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, false)), undefined, { Variants: M.RevokeVariants })
-        write(HttpMethod.Post, M.TokensPath, R.Admin, M.ActionRealmIssueToken, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminIssueToken(ctx.Request, ctx.Response, name)))
-        write(HttpMethod.Delete, M.TokensPath, R.Admin, M.ActionRealmRevokeToken, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRevokeToken(ctx.Request, ctx.Response, name)))
-        write(HttpMethod.Put, M.SecurityModelPath, R.Admin, M.ActionRealmSetSecurityModel, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetSecurityModel(ctx.Request, ctx.Response, name)))
+        write(HttpMethod.Post, M.GrantsPath, R.Admin, M.ActionRealmGrant, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx, ctx.Response, name, true)), undefined, { Variants: M.GrantVariants })
+        write(HttpMethod.Delete, M.GrantsPath, R.Admin, M.ActionRealmRevoke, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx, ctx.Response, name, false)), undefined, { Variants: M.RevokeVariants })
+        write(HttpMethod.Post, M.TokensPath, R.Admin, M.ActionRealmIssueToken, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminIssueToken(ctx, ctx.Response, name)))
+        write(HttpMethod.Delete, M.TokensPath, R.Admin, M.ActionRealmRevokeToken, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRevokeToken(ctx, ctx.Response, name)))
+        write(HttpMethod.Put, M.SecurityModelPath, R.Admin, M.ActionRealmSetSecurityModel, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetSecurityModel(ctx, ctx.Response, name)))
         // Sensitive marks (what a queued approval's preview redacts), judged per Supervised route: set-config's
         // providerSettings may carry an IdP client secret. No other Supervised body carries a secret: hive target
         // (version), environment create (name, type, template), start/stop/restart/delete and disable-account (no body),
@@ -318,7 +320,7 @@ export class TenantApiEndpoint
         // set-security-model (the model), graphs create/delete/promote (name, description, target), email domains (domain
         // names). The secret-bearing routes (create-account, issue-token, maker-token, app-reader-grant, configuration
         // put-secret) are None: they never queue, so no approval ever holds their bodies.
-        write(HttpMethod.Put, M.ConfigPath, R.Admin, M.ActionRealmSetConfig, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx.Request, ctx.Response, name)), undefined, { Sensitive: M.SetConfigSensitive })
+        write(HttpMethod.Put, M.ConfigPath, R.Admin, M.ActionRealmSetConfig, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx, ctx.Response, name)), undefined, { Sensitive: M.SetConfigSensitive })
         const graphs = this.graphs
         if (graphs !== undefined)
         {
@@ -331,8 +333,8 @@ export class TenantApiEndpoint
         if (domains !== undefined)
         {
             add(HttpMethod.Get, M.EmailDomainsPath, R.Read, async (ctx, s) => this.WriteEmailDomains(ctx.Response, s, await domains.For(s.tenantId)))
-            write(HttpMethod.Put, M.EmailDomainsPath, R.Admin, M.ActionSettingsSetEmailDomains, AutomationCeiling.Supervised, (ctx, s) => this.RouteSetEmailDomains(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
-            write(HttpMethod.Post, M.EmailDomainsVerifyPath, R.Admin, M.ActionSettingsVerifyEmailDomain, AutomationCeiling.Supervised, (ctx, s) => this.RouteEmailDomainsVerify(ctx.Request, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
+            write(HttpMethod.Put, M.EmailDomainsPath, R.Admin, M.ActionSettingsSetEmailDomains, AutomationCeiling.Supervised, (ctx, s) => this.RouteSetEmailDomains(ctx, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
+            write(HttpMethod.Post, M.EmailDomainsVerifyPath, R.Admin, M.ActionSettingsVerifyEmailDomain, AutomationCeiling.Supervised, (ctx, s) => this.RouteEmailDomainsVerify(ctx, ctx.Response, s, domains), TenantEmailDomainsLimits.MaxBodyBytes)
         }
     }
 
@@ -420,7 +422,7 @@ export class TenantApiEndpoint
      * 409 and an unknown version → 404, both with a fixed generic body (no version id, no engine message); any other
      * error bubbles to the host's problem mapper.
      */
-    private async RouteHiveTarget(req: IncomingMessage, res: ServerResponse, id: string, session: TenantSession): Promise<void>
+    private async RouteHiveTarget(ctx: RequestContext, res: ServerResponse, id: string, session: TenantSession): Promise<void>
     {
         const hive = this.OwnedHive(id, session)
         if (hive === undefined)
@@ -428,7 +430,7 @@ export class TenantApiEndpoint
             this.WriteNotFound(res)
             return
         }
-        const version = await this.ReadVersion(req, res)
+        const version = await this.ReadVersion(ctx, res)
         if (version === undefined)
         {
             return
@@ -519,9 +521,9 @@ export class TenantApiEndpoint
      * directory (one hive per tenant) - the body is never consulted for a hive or tenant, so it cannot steer creation
      * cross-tenant. The body is validated before anything is created; failures map to fixed generic bodies.
      */
-    private async RouteEnvCreate(req: IncomingMessage, res: ServerResponse, session: TenantSession): Promise<void>
+    private async RouteEnvCreate(ctx: RequestContext, res: ServerResponse, session: TenantSession): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -646,10 +648,10 @@ export class TenantApiEndpoint
      * PUT /tenant-api/settings/email-domains for the session's own tenant (never an id from the request): the host admits the
      * tenant admin only; a `{ domains }` body within the 16 KiB cap (400), and the store's refusals as 400 / 409 sentences.
      */
-    private async RouteSetEmailDomains(req: IncomingMessage, res: ServerResponse, session: TenantSession, store: ITenantEmailDomains): Promise<void>
+    private async RouteSetEmailDomains(ctx: RequestContext, res: ServerResponse, session: TenantSession, store: ITenantEmailDomains): Promise<void>
     {
         const M = TenantApiEndpoint
-        const raw = await M.ReadBody(req, TenantEmailDomainsLimits.MaxBodyBytes)
+        const raw = await M.ReadBody(ctx, TenantEmailDomainsLimits.MaxBodyBytes)
         let body: unknown
         try
         {
@@ -692,10 +694,10 @@ export class TenantApiEndpoint
      * admin names one claimed domain in a `{ domain }` body within the 16 KiB cap, and the store checks its DNS TXT record
      * now. Answers the updated view (200), or the store's refusal as 400 / 409 / 429 / 503 with its sentence.
      */
-    private async RouteEmailDomainsVerify(req: IncomingMessage, res: ServerResponse, session: TenantSession, store: ITenantEmailDomains): Promise<void>
+    private async RouteEmailDomainsVerify(ctx: RequestContext, res: ServerResponse, session: TenantSession, store: ITenantEmailDomains): Promise<void>
     {
         const M = TenantApiEndpoint
-        const raw = await M.ReadBody(req, TenantEmailDomainsLimits.MaxBodyBytes)
+        const raw = await M.ReadBody(ctx, TenantEmailDomainsLimits.MaxBodyBytes)
         let body: unknown
         try
         {
@@ -798,9 +800,9 @@ export class TenantApiEndpoint
         this.WriteJson(res, TenantApiEndpoint.StatusOk, await this.service.AdminListSecurityChanges(name))
     }
 
-    private async AdminCreateAccount(req: IncomingMessage, res: ServerResponse, name: string): Promise<void>
+    private async AdminCreateAccount(ctx: RequestContext, res: ServerResponse, name: string): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -816,9 +818,9 @@ export class TenantApiEndpoint
     }
 
     /** Issues a service token; the secret is returned only here, never cached. */
-    private async AdminIssueToken(req: IncomingMessage, res: ServerResponse, name: string): Promise<void>
+    private async AdminIssueToken(ctx: RequestContext, res: ServerResponse, name: string): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -838,9 +840,9 @@ export class TenantApiEndpoint
     }
 
     /** Revokes a service token; the tokenRef travels in the body because it contains slashes. */
-    private async AdminRevokeToken(req: IncomingMessage, res: ServerResponse, name: string): Promise<void>
+    private async AdminRevokeToken(ctx: RequestContext, res: ServerResponse, name: string): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -855,9 +857,9 @@ export class TenantApiEndpoint
     }
 
     /** POST grants a role, DELETE revokes it; both read the same `{ subject, role, resourceKind?, resourcePath? }` body. */
-    private async AdminGrant(req: IncomingMessage, res: ServerResponse, name: string, grant: boolean): Promise<void>
+    private async AdminGrant(ctx: RequestContext, res: ServerResponse, name: string, grant: boolean): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -884,9 +886,9 @@ export class TenantApiEndpoint
         this.WriteJson(res, TenantApiEndpoint.StatusOk, { [TenantApiEndpoint.OkKey]: true })
     }
 
-    private async AdminSetSecurityModel(req: IncomingMessage, res: ServerResponse, name: string): Promise<void>
+    private async AdminSetSecurityModel(ctx: RequestContext, res: ServerResponse, name: string): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -900,9 +902,9 @@ export class TenantApiEndpoint
         this.WriteJson(res, TenantApiEndpoint.StatusOk, { [TenantApiEndpoint.OkKey]: true })
     }
 
-    private async AdminSetConfig(req: IncomingMessage, res: ServerResponse, name: string): Promise<void>
+    private async AdminSetConfig(ctx: RequestContext, res: ServerResponse, name: string): Promise<void>
     {
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return
@@ -948,7 +950,7 @@ export class TenantApiEndpoint
         let outcome: GraphOutcome = { status: M.StatusInternal, graph }
         try
         {
-            outcome = await this.AnswerGraph(req, res, method, rec, graph, graphs)
+            outcome = await this.AnswerGraph(ctx, res, method, rec, graph, graphs)
         }
         finally
         {
@@ -960,7 +962,7 @@ export class TenantApiEndpoint
     }
 
     /** Runs a shaped graph request; writes the answer and returns its status and the graph name to note. */
-    private async AnswerGraph(req: IncomingMessage, res: ServerResponse, method: string, rec: EnvironmentRecord, graph: string, graphs: TenantGraphAccess): Promise<GraphOutcome>
+    private async AnswerGraph(ctx: RequestContext, res: ServerResponse, method: string, rec: EnvironmentRecord, graph: string, graphs: TenantGraphAccess): Promise<GraphOutcome>
     {
         const M = TenantApiEndpoint
         if (rec.type !== EnvType.Development)
@@ -976,7 +978,7 @@ export class TenantApiEndpoint
         let description = M.NoDetail
         if (method === M.MethodPost)
         {
-            const body = await this.ReadObject(req, res)
+            const body = await this.ReadObject(ctx, res)
             if (body === undefined)
             {
                 return { status: M.StatusBadRequest, graph }
@@ -1043,7 +1045,7 @@ export class TenantApiEndpoint
         let outcome: GraphOutcome = { status: M.StatusInternal, graph }
         try
         {
-            outcome = await this.AnswerPromote(ctx.Request, ctx.Response, rec, graph, graphs)
+            outcome = await this.AnswerPromote(ctx, ctx.Response, rec, graph, graphs)
         }
         finally
         {
@@ -1052,7 +1054,7 @@ export class TenantApiEndpoint
     }
 
     /** Runs a shaped promote request; writes the answer and returns its status and the graph name to note. */
-    private async AnswerPromote(req: IncomingMessage, res: ServerResponse, rec: EnvironmentRecord, graph: string, graphs: TenantGraphAccess): Promise<GraphOutcome>
+    private async AnswerPromote(ctx: RequestContext, res: ServerResponse, rec: EnvironmentRecord, graph: string, graphs: TenantGraphAccess): Promise<GraphOutcome>
     {
         const M = TenantApiEndpoint
         if (rec.type !== EnvType.Development)
@@ -1064,7 +1066,7 @@ export class TenantApiEndpoint
         {
             return this.WriteGraphError(res, M.StatusUnavailable, TenantGraphAccess.UnreachableMessage, graph)
         }
-        const body = await this.ReadObject(req, res)
+        const body = await this.ReadObject(ctx, res)
         if (body === undefined)
         {
             return { status: M.StatusBadRequest, graph }
@@ -1168,9 +1170,9 @@ export class TenantApiEndpoint
     }
 
     /** Reads a capped JSON-object body; writes the 400 and returns undefined when it is malformed, oversized, or not an object. */
-    private async ReadObject(req: IncomingMessage, res: ServerResponse): Promise<Record<string, unknown> | undefined>
+    private async ReadObject(ctx: RequestContext, res: ServerResponse): Promise<Record<string, unknown> | undefined>
     {
-        const raw = await TenantApiEndpoint.ReadBody(req)
+        const raw = await TenantApiEndpoint.ReadBody(ctx)
         let body: unknown
         try
         {
@@ -1190,9 +1192,9 @@ export class TenantApiEndpoint
     }
 
     /** Reads and validates the `{ version }` body; writes the 400 and returns undefined when it is missing or malformed. */
-    private async ReadVersion(req: IncomingMessage, res: ServerResponse): Promise<string | undefined>
+    private async ReadVersion(ctx: RequestContext, res: ServerResponse): Promise<string | undefined>
     {
-        const raw = await TenantApiEndpoint.ReadBody(req)
+        const raw = await TenantApiEndpoint.ReadBody(ctx)
         let body: unknown
         try
         {
@@ -1217,9 +1219,19 @@ export class TenantApiEndpoint
         return version
     }
 
-    /** Collects the request body (capped at `maxBytes`); an over-large body resolves empty so it fails JSON parsing and is answered as a 400. */
-    private static ReadBody(req: IncomingMessage, maxBytes: number = TenantApiEndpoint.MaxBodyBytes): Promise<string>
+    /**
+     * The request body (capped at `maxBytes`); an over-large body resolves empty so it fails JSON parsing and is answered
+     * as a 400. A body the host already read (the automation gate buffers a service principal's body to digest it and
+     * resolve its action) is taken from the context, since the request stream is then spent; otherwise the stream is read.
+     */
+    private static ReadBody(ctx: RequestContext, maxBytes: number = TenantApiEndpoint.MaxBodyBytes): Promise<string>
     {
+        const M = TenantApiEndpoint
+        if (ctx.Body !== undefined)
+        {
+            return Promise.resolve(ctx.Body.length > maxBytes ? M.EmptyBody : ctx.Body.toString(M.Utf8))
+        }
+        const req = ctx.Request
         return new Promise((resolveBody, reject) =>
         {
             const chunks: Buffer[] = []
@@ -1237,7 +1249,7 @@ export class TenantApiEndpoint
             })
             req.on(TenantApiEndpoint.EndEvent, () =>
             {
-                resolveBody(tooLarge ? '' : Buffer.concat(chunks).toString(TenantApiEndpoint.Utf8))
+                resolveBody(tooLarge ? M.EmptyBody : Buffer.concat(chunks).toString(M.Utf8))
             })
             req.on(TenantApiEndpoint.ErrorEvent, reject)
         })
