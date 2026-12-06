@@ -6,16 +6,6 @@ import type { DesktopRealm, IDesktopRealmDirectory } from './desktop-realm-sign-
 import { TenantOidcClients } from './tenant-oidc-clients.js'
 import { TenantSessionClaims, TenantSessionKind } from './tenant-sessions.js'
 
-/** Builds the verifier of the console tenant's realm for service tokens (tests swap the clock). */
-export type ServiceVerifierFactory = (realm: DesktopRealm) => IRealmTokenVerifier
-
-/** Overrides of the service bearer's defaults (tests: a clock, a verifier). */
-export interface TenantServiceBearerOptions
-{
-    readonly VerifierFor?: ServiceVerifierFactory
-    readonly NowMs?: () => number
-}
-
 /**
  * The tenant console's service-token authenticator (agentic identities, Lane C3b): a realm service access token of THIS
  * console's tenant (a service account the tenant's admin created in the tenant's realm, B1) as an automation session.
@@ -36,8 +26,9 @@ export interface TenantServiceBearerOptions
  *
  * Only a bearer whose (unverified) payload claims to be a service token is verified at all: a person's desktop bearer,
  * or any other bearer, is answered null without reading the realm, so an unreachable realm never troubles those requests;
- * acceptance always rests on the verified claims. A service token while the realm cannot be reached throws
- * TokenVerifierUnavailableError (the console answers 503). The token is never logged.
+ * acceptance always rests on the verified claims. Such a bearer that is refused is still presented (Presents), and the
+ * gate then admits no session at all for the request, never a cookie's. A service token while the realm cannot be
+ * reached throws TokenVerifierUnavailableError (the console answers 503). The token is never logged.
  */
 export class TenantServiceBearer implements IServiceTokenAuthenticator
 {
@@ -72,21 +63,16 @@ export class TenantServiceBearer implements IServiceTokenAuthenticator
 
     /** The verifier of the console tenant's realm, kept per realm address (its key and discovery caches). */
     private known: { key: string; verifier: IRealmTokenVerifier } | undefined
-    private readonly verifierFor: ServiceVerifierFactory
-    private readonly nowMs: () => number
 
     public constructor(
         private readonly realms: Pick<IDesktopRealmDirectory, 'For'>,
         /** The console's one tenant: the only realm a service token is ever checked against. */
-        private readonly tenantId: string,
-        options: TenantServiceBearerOptions = {})
+        private readonly tenantId: string)
     {
-        this.verifierFor = options.VerifierFor ?? (realm => TenantServiceBearer.VerifierOf(realm))
-        this.nowMs = options.NowMs ?? Date.now
     }
 
     /** The verifier a console checks its realm's service tokens with: no `sid`, no `azp` restriction (see the class). */
-    public static VerifierOf(realm: DesktopRealm, now?: () => Date): IRealmTokenVerifier
+    public static VerifierOf(realm: DesktopRealm): IRealmTokenVerifier
     {
         const S = TenantServiceBearer
         return new RealmTokenVerifier({
@@ -96,7 +82,6 @@ export class TenantServiceBearer implements IServiceTokenAuthenticator
             Audience: [S.Audience],
             Type: S.AccessTokenType,
             ClockSkewSeconds: S.SkewSeconds,
-            Now: now,
         })
     }
 
@@ -117,6 +102,13 @@ export class TenantServiceBearer implements IServiceTokenAuthenticator
         {
             return false
         }
+    }
+
+    /** Whether the request presents a service token (its bearer claims to be one), accepted or not. */
+    public Presents(req: IncomingMessage): boolean
+    {
+        const token = TenantServiceBearer.BearerToken(req)
+        return token !== null && TenantServiceBearer.ClaimsService(token)
     }
 
     public async Authenticate(req: IncomingMessage): Promise<SessionRecord | null>
@@ -148,7 +140,7 @@ export class TenantServiceBearer implements IServiceTokenAuthenticator
         let verifier: IRealmTokenVerifier
         try
         {
-            verifier = this.verifierFor(realm)
+            verifier = TenantServiceBearer.VerifierOf(realm)
         }
         catch
         {
@@ -169,7 +161,7 @@ export class TenantServiceBearer implements IServiceTokenAuthenticator
         if (principal.Claims[S.PrincipalClaim] !== S.ServiceValue
             || clientId === undefined || clientId.length === 0 || principal.Subject !== S.ServiceSubjectPrefix + clientId
             || typeof exp !== 'number' || typeof iat !== 'number'
-            || exp * S.MsPerSecond <= this.nowMs() || (exp - iat) * S.MsPerSecond > S.MaxLifetimeMs)
+            || exp * S.MsPerSecond <= Date.now() || (exp - iat) * S.MsPerSecond > S.MaxLifetimeMs)
         {
             return null
         }

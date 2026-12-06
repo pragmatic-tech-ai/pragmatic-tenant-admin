@@ -227,7 +227,8 @@ export class AutomationPageViewModel extends TenantPageViewModel
     }
 
     // The kill switch persists at once against the last-loaded policy (only `enabled` changes), so an unsaved or
-    // out-of-range edit never blocks it; turning it off is confirmed first. The page shows the new state once saved.
+    // out-of-range edit never blocks it and is not sent with it; turning it off is confirmed first. Once saved, only the
+    // policy is re-read: the unsaved edits stay on the page.
     private async ToggleEnabled(): Promise<void>
     {
         const next = !this.enabled
@@ -240,11 +241,20 @@ export class AutomationPageViewModel extends TenantPageViewModel
             }
         }
         const L = this.loaded
-        if (await this.Persist({ schema: AutomationPageViewModel.SchemaVersion, enabled: next, settings: L.settings, ticketLifetimeMs: L.ticketLifetimeMs, pendingLifetimeMs: L.pendingLifetimeMs }))
+        if (await this.Persist(AutomationPageViewModel.Document(next, L.settings, L.ticketLifetimeMs, L.pendingLifetimeMs)))
         {
-            this.SetEnabled(next)
-            await this.Refresh()
+            await this.ReloadPolicy()
         }
+    }
+
+    // Re-reads the saved policy only (the switch, the footer, what the kill switch persists against), never the rows or
+    // the lifetime inputs, so the admin's unsaved edits stay on the page.
+    private async ReloadPolicy(): Promise<void>
+    {
+        const policy = await this.Session.Client.AutomationPolicy()
+        this.loaded = policy
+        this.SetEnabled(policy.enabled)
+        this.SetFooter(policy)
     }
 
     private async Save(): Promise<void>
@@ -298,13 +308,14 @@ export class AutomationPageViewModel extends TenantPageViewModel
     private ToDocument(): AutomationPolicyDto
     {
         const settings = this.groups.ToArray().flatMap(group => group.Rows.ToArray().flatMap(row => [...row.Settings()]))
-        return {
-            schema: AutomationPageViewModel.SchemaVersion,
-            enabled: this.enabled,
-            settings,
-            ticketLifetimeMs: this.ticket.Ms,
-            pendingLifetimeMs: this.pending.Ms,
-        }
+        return AutomationPageViewModel.Document(this.enabled, settings, this.ticket.Ms, this.pending.Ms)
+    }
+
+    // The policy document the console takes on PUT: every field of its schema. The console's parser is strict: the audit
+    // fields must be present (null; the console stamps who and when itself), or the save is refused.
+    private static Document(enabled: boolean, settings: AutomationPolicyDto['settings'], ticketLifetimeMs: number, pendingLifetimeMs: number): AutomationPolicyDto
+    {
+        return { schema: AutomationPageViewModel.SchemaVersion, enabled, settings, ticketLifetimeMs, pendingLifetimeMs, updatedBy: null, updatedAt: null }
     }
 
     private SetEnabled(next: boolean): void
@@ -330,7 +341,7 @@ export class AutomationPageViewModel extends TenantPageViewModel
         const when = policy.updatedAt ?? undefined
         this.footerLabel = who === undefined || when === undefined
             ? P.NoText
-            : P.FooterTemplate.replace(P.WhoToken, who).replace(P.WhenToken, UtcText.DateTime(when))
+            : P.FooterTemplate.replace(P.WhoToken, this.Session.NameOf(who)).replace(P.WhenToken, UtcText.DateTime(when))
         if (old !== this.footerLabel)
         {
             this.RaisePropertyChanged(P.FooterLabelProperty, old, this.footerLabel)

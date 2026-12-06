@@ -92,6 +92,13 @@ export class TenantSessionService extends AppSessionService
         return this.profile?.email ?? (super.Email || this.TenantId)
     }
 
+    // How the page names a principal of this tenant's realm: the signed-in one by their email, anyone else by the account
+    // id the console recorded (the console keeps no directory of other people's emails).
+    public NameOf(principalId: string): string
+    {
+        return principalId === this.PrincipalId && this.Email.length > 0 ? this.Email : principalId
+    }
+
     public get RoleLabel(): string
     {
         return this.profile?.roleLabel ?? TenantSessionService.Blank

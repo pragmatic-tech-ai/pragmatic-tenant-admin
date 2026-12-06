@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AutomationGate, type AuditEntry } from '@pragmatic-tech-ai/pragmatic-app-host'
+import type { AuditEntry } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { FakeOidcIdp, TlsTestRealm, type TlsTestRealmRoute } from '@pragmatic-tech-ai/pragmatic-identity-source-oidc/testing'
 import { TenantAdminEnv, TenantRoles, TenantServiceBearer, TenantSessionClaims, type TenantRecord } from '../tenant-plane/index.js'
 import type { TenantAdminComposition } from '../tenant-admin-server.js'
@@ -219,7 +219,7 @@ describe('tenant console automation (a service principal of the tenant realm, en
 
     it('the composed console always wires the gate and the console tenant realm\'s service bearer', () =>
     {
-        assert.ok(c.Composition.host.Automation instanceof AutomationGate)
+        assert.ok(c.Composition.host.Routes().All().some(route => route.Definition.Pattern === K.PolicyPath), 'the endpoint is mounted (only with a gate)')
         assert.ok(c.Composition.plane.gate.Services instanceof TenantServiceBearer)
     })
 
@@ -384,6 +384,20 @@ describe('tenant console automation (a service principal of the tenant realm, en
         const above = await c.Send('PUT', K.PolicyPath, cookie, { ...policy, settings: [{ action: K.EnvironmentCreateAction, principal: '*', level: 'autonomous' }] })
         assert.equal(above.status, 400, 'a setting above the ceiling is refused')
         assert.equal(above.body.error, 'invalid_policy')
+    })
+
+    it('scenario 5b — the policy document the portal sends (every field, the audit fields null) is accepted; one without them is refused', async () =>
+    {
+        const cookie = await c.Cookie()
+        const document = { schema: 1, enabled: false, settings: [{ action: K.EnvironmentCreateAction, principal: '*', level: 'none' }], ticketLifetimeMs: 86400000, pendingLifetimeMs: 604800000, updatedBy: null, updatedAt: null }
+        const saved = await c.Send('PUT', K.PolicyPath, cookie, document)
+        assert.equal(saved.status, 200, JSON.stringify(saved.body))
+        assert.equal(saved.body.enabled, false)
+        assert.equal(saved.body.updatedBy, ConsoleCompositionFixture.OwnerPrincipalId)
+        const { updatedBy: _by, updatedAt: _at, ...bare } = document
+        const refused = await c.Send('PUT', K.PolicyPath, cookie, bare)
+        assert.equal(refused.status, 400)
+        assert.equal(refused.body.error, 'invalid_policy')
     })
 
     it('scenario 6 — role isolation: a desktop person token as the bearer is 401 on the tenant API', async () =>

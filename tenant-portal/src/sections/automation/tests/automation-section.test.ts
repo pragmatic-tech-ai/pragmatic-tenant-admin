@@ -86,7 +86,7 @@ describe('Automation section', () =>
         const page = await fx.Load()
         page.SaveCommand.Execute()
         await Tick.Settle()
-        assert.deepEqual(fx.Api.SavedPolicy?.settings, [])
+        assert.deepEqual(fx.Api.SavedPolicy, { schema: 1, enabled: true, settings: [], ticketLifetimeMs: Fixture.DayMs, pendingLifetimeMs: 7 * Fixture.DayMs, updatedBy: null, updatedAt: null })
         const row = page.Row(Fixture.Create)!
         row.SelectedSetting = row.SettingOptions.ToArray().find(o => o.Value === 'none')
         page.SaveCommand.Execute()
@@ -150,7 +150,8 @@ describe('Automation section', () =>
         assert.deepEqual([page.Enabled, page.ToggleLabel], [true, 'Turn off'])
         page.ToggleEnabledCommand.Execute()
         await fx.ConfirmDialog()
-        assert.deepEqual(fx.Api.SavedPolicy, { schema: 1, enabled: false, settings: [], ticketLifetimeMs: Fixture.DayMs, pendingLifetimeMs: 7 * Fixture.DayMs })
+        // The whole document as the console's strict parser takes it: the audit fields travel as null.
+        assert.deepEqual(fx.Api.SavedPolicy, { schema: 1, enabled: false, settings: [], ticketLifetimeMs: Fixture.DayMs, pendingLifetimeMs: 7 * Fixture.DayMs, updatedBy: null, updatedAt: null })
         assert.deepEqual([page.Enabled, page.EnabledLabel, page.ToggleLabel], [false, 'Off', 'Turn on'])
     })
 
@@ -193,6 +194,25 @@ describe('Automation section', () =>
         assert.deepEqual(fx.Api.SavedPolicy?.settings, [], 'the unsaved setting is not sent')
     })
 
+    it('toggling the kill switch keeps unsaved edits on the page (it re-reads only the policy, never rebuilds the rows)', async () =>
+    {
+        const fx = new Fixture()
+        const page = await fx.Load()
+        const row = page.Row(Fixture.Create)!
+        row.SelectedSetting = row.SettingOptions.ToArray().find(o => o.Value === 'none')
+        page.TicketLifetime.Value = 2
+        page.ToggleEnabledCommand.Execute()
+        await fx.ConfirmDialog()
+        assert.equal(page.Enabled, false)
+        assert.equal(page.Row(Fixture.Create), row, 'the same row')
+        assert.equal(row.StarLevel, 'none', 'the unsaved setting is still there')
+        assert.equal(page.TicketLifetime.Value, 2, 'the unsaved lifetime is still there')
+        assert.equal(page.FooterLabel, 'Last changed by owner@example.test at 2026-12-06 10:00 UTC', 'the footer follows the saved policy')
+        page.SaveCommand.Execute()
+        await Tick.Settle()
+        assert.deepEqual([fx.Api.SavedPolicy?.enabled, fx.Api.SavedPolicy?.settings, fx.Api.SavedPolicy?.ticketLifetimeMs], [false, [{ action: Fixture.Create, principal: '*', level: 'none' }], 2 * Fixture.DayMs])
+    })
+
     it('a failed kill-switch save leaves the switch as it was and says why', async () =>
     {
         const fx = new Fixture()
@@ -227,6 +247,9 @@ describe('Automation section', () =>
         assert.equal(page.FooterLabel, '')
         page.SaveCommand.Execute()
         await Tick.Settle()
-        assert.equal(page.FooterLabel, 'Last changed by principal-1 at 2026-12-06 10:00 UTC')
+        assert.equal(page.FooterLabel, 'Last changed by owner@example.test at 2026-12-06 10:00 UTC', 'the signed-in admin is named by email')
+        fx.Api.PolicyDoc = { ...fx.Api.PolicyDoc, updatedBy: 'someone-else' }
+        await page.Refresh()
+        assert.equal(page.FooterLabel, 'Last changed by someone-else at 2026-12-06 10:00 UTC', 'another admin by their account id')
     })
 })

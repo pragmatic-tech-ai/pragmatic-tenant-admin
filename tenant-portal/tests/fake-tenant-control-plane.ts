@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { AutomationPolicy } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { AppSessionWire } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { EnvStatus, EnvType, SecurityRoleKind, Template, TeamMemberOrigin, TenantEventType } from '../src/tenant-types.js'
 import type { AccountDto, AgentApprovalDto, AutomationActionDto, AutomationPolicyDto, EnvironmentDto, GrantDto, GrantMutationDto, HiveDto, HiveHealthDto, HiveRolloutDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto } from '../src/tenant-types.js'
@@ -580,6 +581,16 @@ export class FakeTenantControlPlane
         }
         if (path === F.AutomationPolicyPath && method === F.MethodPut)
         {
+            // The console's own strict parse (app-host's AutomationPolicy.FromJson): a document it refuses is a 400.
+            try
+            {
+                AutomationPolicy.FromJson(body)
+            }
+            catch (e)
+            {
+                F.Json(res, 400, { error: F.InvalidPolicyError, problems: [(e as Error).message] })
+                return
+            }
             const policy = body as AutomationPolicyDto
             const problems = policy.settings
                 .filter(setting => F.Levels.indexOf(setting.level) > F.Levels.indexOf(this.ActionsList.find(a => a.action === setting.action)?.ceiling ?? F.Empty))

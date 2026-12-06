@@ -1,8 +1,9 @@
 import type { IncomingMessage } from 'node:http'
-import { AutomationPrincipal, SessionGate, type IServiceTokenAuthenticator, type SessionCookie, type SessionRecord, type SessionStore } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationPrincipal, SessionGate, type SessionCookie, type SessionRecord, type SessionStore } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { TenantRecord } from '../platform-records.js'
 import type { ITenantDirectory } from '../tenant-api/tenant-directory.js'
 import { TenantRoleClaims } from './tenant-roles.js'
+import type { TenantServiceBearer } from './tenant-service-bearer.js'
 import { TenantSessionClaims, TenantSessionKind, type TenantSession } from './tenant-sessions.js'
 
 /** Which tenant a request's host answers for (TenantHostResolver); undefined for a host that is not a known tenant's. */
@@ -64,7 +65,9 @@ export class TenantSessionRules
  *
  * With a service authenticator (the in-hive console's TenantServiceBearer) a request bearing a service token of the
  * console tenant's realm authenticates as that automation session instead, under the same tenant, incarnation and host
- * checks and never bridged (TenantSessionRules). A request bearing none falls through to the cookie, exactly as before.
+ * checks and never bridged (TenantSessionRules). A request presenting a service token that is refused gets no session
+ * at all (never the cookie's beside it: an agent's failed token must not run as a person). A request bearing none falls
+ * through to the cookie, exactly as before.
  * The socket re-checks (ById, IsLive) read stored console sessions only: an automation session is never stored.
  */
 export class TenantSessionGate extends SessionGate
@@ -72,7 +75,7 @@ export class TenantSessionGate extends SessionGate
     private static readonly HostHeader = 'host'
     private readonly rules: TenantSessionRules
 
-    public constructor(sessions: SessionStore, cookie: SessionCookie, private readonly hosts: IRequestTenant, tenants: Pick<ITenantDirectory, 'GetTenant'>, services?: IServiceTokenAuthenticator)
+    public constructor(sessions: SessionStore, cookie: SessionCookie, private readonly hosts: IRequestTenant, tenants: Pick<ITenantDirectory, 'GetTenant'>, private readonly services?: TenantServiceBearer)
     {
         super(sessions, cookie, undefined, services)
         this.rules = new TenantSessionRules(tenants)
@@ -84,6 +87,10 @@ export class TenantSessionGate extends SessionGate
         if (service !== null)
         {
             return this.OfHostTenant(req, this.rules.Admit(service, TenantSessionKind.Automation))
+        }
+        if (this.services?.Presents(req) === true)
+        {
+            return null
         }
         const token = this.Token(req)
         return this.OfHostTenant(req, this.rules.Admit(token === null ? null : await this.Sessions.Validate(token), TenantSessionKind.Console))

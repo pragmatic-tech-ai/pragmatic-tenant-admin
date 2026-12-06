@@ -53,7 +53,8 @@ export class AgentApprovalDetailPageViewModel extends TenantPageViewModel
 
     public get ResolvedByLabel(): string
     {
-        return this.approval.resolvedBy ?? AgentApprovalDetailPageViewModel.NoText
+        const by = this.approval.resolvedBy
+        return by === undefined ? AgentApprovalDetailPageViewModel.NoText : this.Session.NameOf(by)
     }
 
     public get ResolvedAtLabel(): string

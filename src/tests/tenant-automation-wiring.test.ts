@@ -77,10 +77,9 @@ describe('the tenant console automation stores', () =>
 
 describe('the composed console wires the automation gate and its endpoint', () =>
 {
-    it('the host carries the gate, and the table lists the Bucket-2 automation controls, all None, and stays complete', async () =>
+    it('the composed host mounts the endpoint (only a wired gate does), whose Bucket-2 controls are all None, and stays complete', async () =>
     {
-        const { host, routes } = await Wiring.Routes()
-        assert.ok(host.Automation instanceof AutomationGate, 'the gate is always wired')
+        const { routes } = await Wiring.Routes()
         assert.doesNotThrow(() => RouteCatalogue.AssertComplete(routes))
         const catalogue = RouteCatalogue.Of(routes)
         const ceilingOf = (id: string): AutomationCeiling | undefined => catalogue.find(e => e.ActionId === id)?.Ceiling
@@ -91,12 +90,6 @@ describe('the composed console wires the automation gate and its endpoint', () =
         assert.ok(!routes.some(r => r.Definition.Pattern.startsWith('/api/automation')))
     })
 
-    it('a host built without a gate (unit tests) has no automation routes', async () =>
-    {
-        const { host } = await Wiring.Routes()
-        const bare = new TenantConsoleHost({ ...host.Options, Automation: undefined })
-        assert.ok(!bare.Routes().All().some(r => r.Definition.Pattern.startsWith(Wiring.AutomationPrefix)))
-    })
 })
 
 describe('tenant.realm.grant / revoke: role-discriminated variants', () =>

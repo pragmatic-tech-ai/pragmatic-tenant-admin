@@ -235,6 +235,18 @@ describe('TenantServiceBearer: the console tenant realm\'s service tokens as aut
         assert.equal(await fx.Gate.Current(fx.Request(F.AcmeHost, undefined, marked.Token)), null)
     })
 
+    it('a service token that is presented but refused never falls back to a cookie on the same request (no silent person session)', async () =>
+    {
+        const F = ServiceFixture
+        const fx = await F.Create()
+        const cookie = await fx.Console(F.Owner)
+        for (const refused of [await fx.ServiceToken({ aud: 'pragmatic-platform-admin' }), await fx.ServiceToken({}, { expSecondsFromNow: -5 }), await fx.ServiceToken({}, {}, fx.OtherIdp)])
+        {
+            assert.equal(await fx.Gate.Current(fx.Request(F.AcmeHost, refused, cookie)), null)
+        }
+        assert.notEqual(await fx.Gate.Current(fx.Request(F.AcmeHost, undefined, cookie)), null, 'the cookie alone still signs the person in')
+    })
+
     it('a request without a service token falls through to the console cookie, bridged exactly as before', async () =>
     {
         const F = ServiceFixture

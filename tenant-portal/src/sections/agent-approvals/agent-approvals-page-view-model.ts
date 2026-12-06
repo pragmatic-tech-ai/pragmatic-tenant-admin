@@ -12,23 +12,21 @@ import { ApproveAgentApprovalDialogViewModel } from './approve-agent-approval-di
 import { RefuseAgentApprovalDialogViewModel } from './refuse-agent-approval-dialog-view-model.js'
 import type { AgentApprovalsSectionService } from './agent-approvals-section-service.js'
 
-// One agent approval in the list: its action, the request it covers, when it was submitted and when it expires. Approve
-// and Refuse are offered only while it is pending; the action opens its detail.
+// One agent approval in the list: its action, the request it covers, when it was submitted and when it expires. Its
+// Approve and Refuse are the page's row commands (enabled only while it is pending and no other resolve is running);
+// the action opens its detail.
 export class AgentApprovalRowViewModel extends Observable
 {
     public static readonly PendingStatus = 'pending'
     private static readonly Space = ' '
 
-    private readonly openCommand: RelayCommand
-    private readonly approveCommand: RelayCommand
-    private readonly refuseCommand: RelayCommand
-
-    public constructor(public readonly Approval: AgentApprovalDto, open: RelayCommand, approve: RelayCommand, refuse: RelayCommand)
+    public constructor(
+        public readonly Approval: AgentApprovalDto,
+        private readonly openCommand: RelayCommand,
+        private readonly approveCommand: RelayCommand,
+        private readonly refuseCommand: RelayCommand)
     {
         super()
-        this.openCommand = new RelayCommand(() => open.Execute(this))
-        this.approveCommand = new RelayCommand(() => approve.Execute(this), () => this.IsPending && approve.CanExecute(this))
-        this.refuseCommand = new RelayCommand(() => refuse.Execute(this), () => this.IsPending && refuse.CanExecute(this))
     }
 
     public get ActionLabel(): string
@@ -58,7 +56,7 @@ export class AgentApprovalRowViewModel extends Observable
 
     public get IsPending(): boolean
     {
-        return this.Approval.status === AgentApprovalRowViewModel.PendingStatus
+        return AgentApprovalRowViewModel.IsPendingApproval(this.Approval)
     }
 
     public get OpenCommand(): RelayCommand
@@ -75,12 +73,18 @@ export class AgentApprovalRowViewModel extends Observable
     {
         return this.refuseCommand
     }
+
+    public static IsPendingApproval(approval: AgentApprovalDto): boolean
+    {
+        return approval.status === AgentApprovalRowViewModel.PendingStatus
+    }
 }
 
 // Agent approvals: the requests this console's agents queued for a Supervised action, pending first. A status filter
 // narrows the list, which refreshes on the poll scheduler while it is on screen (the only page of the automation
 // sections that polls). Approve (one click, confirmed) and Refuse (with a reason) are row commands; they resolve the
-// approval and refresh the list. A 409 means it was already resolved or expired: the page says so and refreshes.
+// approval and refresh the list. A 409 means it was already resolved or expired: the page refreshes and says so in a
+// notice that stays (a poll does not clear it) until the admin acts again or changes the filter.
 export class AgentApprovalsPageViewModel extends TenantPageViewModel implements IShownPage
 {
     public static readonly PollIntervalMs = 5000
@@ -92,14 +96,14 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
     private static readonly DialogsUnavailableMessage = 'Dialogs are not available yet. Try again once the page has finished loading.'
     private static readonly SelectedStatusProperty = 'SelectedStatus'
     private static readonly SelectedStatusOptionProperty = 'SelectedStatusOption'
+    private static readonly NoticeTextProperty = 'NoticeText'
+    private static readonly NoText = ''
     private static readonly FilterStatuses: readonly string[] = ['pending', 'approved', 'refused', 'used', 'expired']
 
     private readonly rows = new ObservableCollection<AgentApprovalRowViewModel>()
     private readonly statusOptions = new ObservableCollection<OptionViewModel<string>>()
-    private readonly openCommand: RelayCommand
-    private readonly approveCommand: RelayCommand
-    private readonly refuseCommand: RelayCommand
     private selectedStatus = AgentApprovalsPageViewModel.AllValue
+    private noticeText = AgentApprovalsPageViewModel.NoText
     private showing = false
     private pending: IDisposable | undefined
 
@@ -112,9 +116,6 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         {
             this.statusOptions.Add(new OptionViewModel(status, status))
         }
-        this.openCommand = new RelayCommand(row => this.Open(row))
-        this.approveCommand = this.MutatingCommand(AdminCapability.Settings, row => this.Approve(row))
-        this.refuseCommand = this.MutatingCommand(AdminCapability.Settings, row => this.Refuse(row))
         ShownPage.Register(this)
     }
 
@@ -146,6 +147,7 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         this.selectedStatus = value
         this.RaisePropertyChanged(P.SelectedStatusProperty, old, value)
         this.RaisePropertyChanged(P.SelectedStatusOptionProperty, oldOption, this.SelectedStatusOption)
+        this.SetNotice(P.NoText)
         void this.Refresh()
     }
 
@@ -160,19 +162,10 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         this.SelectedStatus = value?.Value ?? AgentApprovalsPageViewModel.AllValue
     }
 
-    public get OpenCommand(): RelayCommand
+    // What the last resolve found (the request was already resolved or has expired); '' when nothing to say.
+    public get NoticeText(): string
     {
-        return this.openCommand
-    }
-
-    public get ApproveCommand(): RelayCommand
-    {
-        return this.approveCommand
-    }
-
-    public get RefuseCommand(): RelayCommand
-    {
-        return this.refuseCommand
+        return this.noticeText
     }
 
     // Polls while the page is on screen: the first poll is scheduled when it shows, each next one after the last landed.
@@ -204,9 +197,14 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
             return false
         }
         this.rows.Clear()
+        this.ClearRowCommands()
         for (const approval of P.PendingFirst(approvals))
         {
-            this.rows.Add(new AgentApprovalRowViewModel(approval, this.openCommand, this.approveCommand, this.refuseCommand))
+            const pending = (): boolean => AgentApprovalRowViewModel.IsPendingApproval(approval)
+            this.rows.Add(new AgentApprovalRowViewModel(approval,
+                new RelayCommand(() => this.section.OpenApproval(approval)),
+                this.RowMutatingCommand(AdminCapability.Settings, () => this.Approve(approval), pending),
+                this.RowMutatingCommand(AdminCapability.Settings, () => this.Refuse(approval), pending)))
         }
         return this.rows.Count > 0
     }
@@ -218,45 +216,31 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         return [...pending, ...rest]
     }
 
-    private Open(row: unknown): void
+    private async Approve(approval: AgentApprovalDto): Promise<void>
     {
-        if (row instanceof AgentApprovalRowViewModel)
-        {
-            this.section.OpenApproval(row.Approval)
-        }
-    }
-
-    private async Approve(row: unknown): Promise<void>
-    {
-        if (!(row instanceof AgentApprovalRowViewModel))
-        {
-            return
-        }
+        this.SetNotice(AgentApprovalsPageViewModel.NoText)
         const dialog = new ApproveAgentApprovalDialogViewModel(this.Session, this.RequireDialogs())
         if (await dialog.Open(AgentApprovalsPageViewModel.ApproveTitle) !== true)
         {
             return
         }
-        await this.Resolve(() => this.Session.Client.ApproveApproval(row.Approval.id))
+        await this.Resolve(() => this.Session.Client.ApproveApproval(approval.id))
     }
 
-    private async Refuse(row: unknown): Promise<void>
+    private async Refuse(approval: AgentApprovalDto): Promise<void>
     {
-        if (!(row instanceof AgentApprovalRowViewModel))
-        {
-            return
-        }
+        this.SetNotice(AgentApprovalsPageViewModel.NoText)
         const dialog = new RefuseAgentApprovalDialogViewModel(this.Session, this.RequireDialogs())
         const reason = await dialog.Open(AgentApprovalsPageViewModel.RefuseTitle)
         if (reason === undefined)
         {
             return
         }
-        await this.Resolve(() => this.Session.Client.RefuseApproval(row.Approval.id, reason))
+        await this.Resolve(() => this.Session.Client.RefuseApproval(approval.id, reason))
     }
 
-    // Resolves through the console and refreshes the list. A 409 (already resolved or expired) refreshes the list, then
-    // reports the plain message through the command's guard; any other failure is reported as it is.
+    // Resolves through the console and refreshes the list. A 409 (already resolved or expired) refreshes the list and
+    // says so in the notice; any other failure propagates to the command's guard.
     private async Resolve(action: () => Promise<void>): Promise<void>
     {
         try
@@ -268,11 +252,23 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
             if (e instanceof ApiError && e.Status === ApiError.ConflictStatus)
             {
                 await this.Refresh()
-                throw new Error(AgentApprovalsPageViewModel.AlreadyResolvedMessage)
+                this.SetNotice(AgentApprovalsPageViewModel.AlreadyResolvedMessage)
+                return
             }
             throw e
         }
         await this.Refresh()
+    }
+
+    private SetNotice(next: string): void
+    {
+        const old = this.noticeText
+        if (old === next)
+        {
+            return
+        }
+        this.noticeText = next
+        this.RaisePropertyChanged(AgentApprovalsPageViewModel.NoticeTextProperty, old, next)
     }
 
     private RequireDialogs(): DialogService

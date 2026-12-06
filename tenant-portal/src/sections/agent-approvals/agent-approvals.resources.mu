@@ -25,6 +25,8 @@ resources AgentApprovalsResources {
                 ComboBox [ ItemsSource = $StatusOptions, SelectedItem = $SelectedStatusOption, Width = 180 ]
             }
 
+            TextBlock [ DockPanel.Dock = Top, Text = $NoticeText, Foreground = @StateWarningInk, TextWrapping = Wrap,
+                        Margin = (0,0,0,8), Visibility = $NoticeText << ToVisibility ]
             TextBlock [ DockPanel.Dock = Top, Text = $CommandErrorText, Foreground = @StateDangerInk, TextWrapping = Wrap,
                         Margin = (0,0,0,8), Visibility = $CommandErrorText << ToVisibility ]
 

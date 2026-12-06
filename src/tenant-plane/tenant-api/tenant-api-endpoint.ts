@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { ServerResponse } from 'node:http'
 import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type ActionVariant, type RequestContext, type RouteDefinition, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { IEnvironmentService, MakerTokenDto } from '../environment-service-contract.js'
 import { EnvironmentDtoMapper } from '../environment-dto.js'

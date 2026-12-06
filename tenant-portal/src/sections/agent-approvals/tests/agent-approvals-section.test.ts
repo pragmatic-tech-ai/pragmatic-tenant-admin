@@ -80,12 +80,17 @@ describe('Agent approvals section', () =>
     {
         const fx = new Fixture([Fixture.Approval('a2', 'refused', { preview: '{"providerSettings":"[sensitive]"}', resolvedBy: 'owner-1', resolvedAt: '2026-12-06T10:00:00.000Z', reason: 'not now' })])
         const list = await fx.List()
-        list.OpenCommand.Execute(list.Rows.Get(0))
+        list.Rows.Get(0)!.OpenCommand.Execute()
         await Tick.Settle()
         const detail = fx.Content
         assert.ok(detail instanceof AgentApprovalDetailPageViewModel)
         assert.equal(detail.Preview, '{"providerSettings":"[sensitive]"}')
         assert.deepEqual([detail.IsResolved, detail.ResolvedByLabel, detail.ReasonLabel, detail.HasReason], [true, 'owner-1', 'not now', true])
+        const mine = new Fixture([Fixture.Approval('a3', 'approved', { resolvedBy: TenantTestHost.Subject, resolvedAt: '2026-12-06T10:00:00.000Z' })])
+        const own = await mine.List()
+        own.Rows.Get(0)!.OpenCommand.Execute()
+        await Tick.Settle()
+        assert.equal((mine.Content as AgentApprovalDetailPageViewModel).ResolvedByLabel, TenantTestHost.Email, 'the signed-in admin is named by email')
         assert.equal('ApproveCommand' in detail, false, 'the detail is read-only')
     })
 
@@ -108,7 +113,7 @@ describe('Agent approvals section', () =>
     {
         const fx = new Fixture([Fixture.Approval('a2', 'pending')])
         const list = await fx.List()
-        list.ApproveCommand.Execute(list.Rows.Get(0))
+        list.Rows.Get(0)!.ApproveCommand.Execute()
         await Tick.Settle()
         ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).CancelCommand.Execute()
         await Tick.Settle()
@@ -142,12 +147,37 @@ describe('Agent approvals section', () =>
         fx.Api.FailOn.set('ApproveApproval', new ApiError(ApiError.ConflictStatus, 'approval_not_pending', 'approval_not_pending'))
         const list = await fx.List()
         const before = fx.Api.Count('Approvals')
-        list.ApproveCommand.Execute(list.Rows.Get(0))
+        list.Rows.Get(0)!.ApproveCommand.Execute()
         await Tick.Settle()
         ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).ConfirmCommand.Execute()
         await Tick.Settle()
-        assert.match(list.CommandErrorText, /already resolved or has expired/)
+        assert.match(list.NoticeText, /already resolved or has expired/)
         assert.ok(fx.Api.Count('Approvals') > before, 'the list refreshed after the conflict')
+        fx.Polls.RunDue()
+        await Tick.Settle()
+        assert.match(list.NoticeText, /already resolved or has expired/, 'a poll keeps the notice')
+        list.SelectedStatus = 'approved'
+        await Tick.Settle()
+        assert.equal(list.NoticeText, '', 'the admin moving on clears it')
+    })
+
+    it('while one row resolves, every row Approve and Refuse are disabled and told so', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending'), Fixture.Approval('a2', 'pending')])
+        const list = await fx.List()
+        const other = list.Rows.Get(1)!
+        let told = 0
+        other.ApproveCommand.AddCanExecuteChangedListener(() => { told++ })
+        assert.equal(other.ApproveCommand.CanExecute(), true)
+        list.Rows.Get(0)!.ApproveCommand.Execute()
+        await Tick.Settle()
+        assert.ok(fx.Dialogs.Last instanceof ApproveAgentApprovalDialogViewModel)
+        assert.equal(other.ApproveCommand.CanExecute(), false)
+        assert.equal(other.RefuseCommand.CanExecute(), false)
+        assert.ok(told > 0, 'the row button re-evaluates')
+        ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).CancelCommand.Execute()
+        await Tick.Settle()
+        assert.equal(other.ApproveCommand.CanExecute(), true)
     })
 
     it('no approvals -> Empty; a 403 -> Denied', async () =>
@@ -182,7 +212,7 @@ describe('Agent approvals section', () =>
     {
         const fx = new Fixture([Fixture.Approval('a2', 'pending')])
         const list = await fx.List()
-        list.OpenCommand.Execute(list.Rows.Get(0))
+        list.Rows.Get(0)!.OpenCommand.Execute()
         await Tick.Settle()
         assert.equal(fx.Polls.Pending, 0, 'the list stopped polling under the detail, and the detail schedules none')
     })

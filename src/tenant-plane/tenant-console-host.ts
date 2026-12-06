@@ -269,18 +269,6 @@ export class TenantConsoleHost implements IPrincipalConnections
         }
     }
 
-    /** What this host was composed of. */
-    public get Options(): TenantConsoleHostOptions
-    {
-        return this.options
-    }
-
-    /** The automation gate the host wires, or undefined (a unit test's host). */
-    public get Automation(): AutomationGate | undefined
-    {
-        return this.options.Automation
-    }
-
     public Address(): { address: string; port: number }
     {
         if (this.appHost === undefined)

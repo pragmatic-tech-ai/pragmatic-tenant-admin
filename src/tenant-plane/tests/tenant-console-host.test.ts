@@ -388,6 +388,11 @@ describe('TenantConsoleHost routing and isolation', () =>
     beforeEach(async () => { kit = await ConsoleKit.Start() })
     afterEach(async () => { await kit.Stop() })
 
+    it('a host built without an automation gate mounts no automation routes', () =>
+    {
+        assert.equal(kit.Host.Routes().All().filter(route => route.Definition.Pattern.startsWith(TenantConsoleHost.AutomationPrefix)).length, 0)
+    })
+
     it('refuses an unknown subdomain host and a foreign host with 403 before routing', async () =>
     {
         for (const host of [ConsoleKit.UnknownHost, ConsoleKit.ForeignHost, ConsoleKit.LoopbackHost])

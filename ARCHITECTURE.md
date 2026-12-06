@@ -71,7 +71,8 @@ accounts the tenant's admin creates there, B1):
 - **Never bridged** (`TenantSessionGate`, `TenantSessionRules`): an automation session gets the tenant, incarnation
   (`iat` >= the tenant record's `createdAt`) and host checks, but never `TenantRoleClaims.Bridged`, so neither the owner
   derivation nor its fail-open to owner (a tenant with no recorded owner) gives it a role (2026-11-25 design Q14). A
-  person's session carrying the service mark is refused.
+  person's session carrying the service mark is refused, and a request presenting a service token that is refused gets
+  no session at all (never the cookie beside it).
 - **The gate** (`TenantConsoleHostOptions.Automation`): `TenantAdminServer` always builds
   `new AutomationGate(database.AutomationPolicies(), database.Approvals())` (C1's SQL stores in the console database)
   and the host passes it to `AppHost` (which asserts the whole table a complete catalogue at construction, so an
