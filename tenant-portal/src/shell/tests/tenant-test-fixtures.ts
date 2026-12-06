@@ -7,9 +7,10 @@ import { NavigationService } from '@pragmatic-tech-ai/mural/framework/shell/serv
 import { ApiError, type TenantApiClient } from '../../tenant-api-client.js'
 import { ConfigurationApplyOutcome, ConsoleAddressOptionDto, EnvStatus, EnvType, Template } from '../../tenant-types.js'
 import type { ConfigurationPreparationDto, ConfigurationApplyDto, ConfigurationSecretDto, ConfigurationComponentDetailDto, ConfigurationComponentDto, ConfigurationDiffDto, ConfigurationOptionDto, ConfigurationTargetDto, ConfigurationVersionDto, ConfigurationVersionSummaryDto } from '../../tenant-types.js'
-import type { AdminCapabilitiesDto, AdminSnapshotDto, AdoptionLedgerDto, CreateAccountParams, CreateEnvironmentParams, CreateGraphParams, EmailDomainsDto, EnrolHiveParams, EnvironmentDto, GrantMutationDto, GraphDto, HiveDto, HiveEnrolmentDto, HiveHealthDto, HiveRolloutDto, IssueTokenParams, KeptIntentDto, KeptIntentListingDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto, TokenIssuedDto } from '../../tenant-types.js'
+import type { AdminCapabilitiesDto, AdminSnapshotDto, AgentApprovalDto, AutomationActionDto, AutomationPolicyDto, AdoptionLedgerDto, CreateAccountParams, CreateEnvironmentParams, CreateGraphParams, EmailDomainsDto, EnrolHiveParams, EnvironmentDto, GrantMutationDto, GraphDto, HiveDto, HiveEnrolmentDto, HiveHealthDto, HiveRolloutDto, IssueTokenParams, KeptIntentDto, KeptIntentListingDto, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TeamMemberDto, TenantEvent, TenantProfileDto, TokenIssuedDto } from '../../tenant-types.js'
 import { AppSession, type IPageReloader } from '@pragmatic-tech-ai/pragmatic-app-shell'
-import { Signal } from '@pragmatic-tech-ai/todl-runtime'
+import { Signal, type IDisposable } from '@pragmatic-tech-ai/todl-runtime'
+import { PollScheduling, type IPollScheduler } from '../poll-scheduler.js'
 import { TenantSessionService } from '../tenant-session-service.js'
 import { TenantShell } from '../tenant-shell.js'
 
@@ -489,6 +490,90 @@ export class FakeTenantApi
         return { ...intent }
     }
 
+    // --- Agent automation (Lane C3b) -------------------------------------------------------------------------------
+
+    public ActionsList: AutomationActionDto[] = []
+    public PolicyDoc: AutomationPolicyDto = { schema: 1, enabled: true, settings: [], ticketLifetimeMs: 86400000, pendingLifetimeMs: 604800000, updatedBy: null, updatedAt: null }
+    // Every policy the page saved, in order (the last one is SavedPolicy).
+    public readonly SavedPolicies: AutomationPolicyDto[] = []
+    public ApprovalsList: AgentApprovalDto[] = []
+    // The status each Approvals read asked for (undefined: all).
+    public readonly ApprovalsStatuses: Array<string | undefined> = []
+    public readonly Approved: string[] = []
+    public readonly Refused: Array<[string, string]> = []
+
+    public get SavedPolicy(): AutomationPolicyDto | undefined
+    {
+        return this.SavedPolicies[this.SavedPolicies.length - 1]
+    }
+
+    public async AutomationActions(): Promise<AutomationActionDto[]>
+    {
+        await this.Enter('AutomationActions')
+        return this.ActionsList.map(action => ({ ...action }))
+    }
+
+    public async AutomationPolicy(): Promise<AutomationPolicyDto>
+    {
+        await this.Enter('AutomationPolicy')
+        return { ...this.PolicyDoc, settings: this.PolicyDoc.settings.map(setting => ({ ...setting })) }
+    }
+
+    // Records the document and makes it the policy (a 400 is a FailOn of AutomationPolicyRejected).
+    public async SaveAutomationPolicy(policy: AutomationPolicyDto): Promise<void>
+    {
+        await this.Enter('SaveAutomationPolicy', policy)
+        this.SavedPolicies.push(policy)
+        this.PolicyDoc = { ...policy, updatedBy: 'principal-1', updatedAt: '2026-12-06T10:00:00.000Z' }
+    }
+
+    public async Approvals(status?: string): Promise<AgentApprovalDto[]>
+    {
+        await this.Enter('Approvals', status)
+        this.ApprovalsStatuses.push(status)
+        return this.ApprovalsList.filter(a => status === undefined || a.status === status).map(a => ({ ...a }))
+    }
+
+    public async Approval(id: string): Promise<AgentApprovalDto>
+    {
+        await this.Enter('Approval', id)
+        const found = this.ApprovalsList.find(a => a.id === id)
+        if (found === undefined)
+        {
+            throw new ApiError(ApiError.NotFoundStatus, 'not_found')
+        }
+        return { ...found }
+    }
+
+    public async ApproveApproval(id: string): Promise<void>
+    {
+        await this.Enter('ApproveApproval', id)
+        this.Approved.push(id)
+        this.ResolveApproval(id, 'approved')
+    }
+
+    public async RefuseApproval(id: string, reason: string): Promise<void>
+    {
+        await this.Enter('RefuseApproval', id, reason)
+        this.Refused.push([id, reason])
+        this.ResolveApproval(id, 'refused', reason)
+    }
+
+    private ResolveApproval(id: string, status: string, reason?: string): void
+    {
+        const found = this.ApprovalsList.find(a => a.id === id)
+        if (found !== undefined)
+        {
+            found.status = status
+            found.resolvedBy = 'principal-1'
+            found.resolvedAt = '2026-12-06T10:00:00.000Z'
+            if (reason !== undefined)
+            {
+                found.reason = reason
+            }
+        }
+    }
+
     // A connected engine before enrolment, reached on its own domain (or as given).
     public static NotEnrolled(option: ConsoleAddressOptionDto = ConsoleAddressOptionDto.OwnDomain, host: string = 'console.acme.test'): HiveEnrolmentDto
     {
@@ -792,12 +877,53 @@ export class TenantTestHost
         return dialogs
     }
 
+    // Registers a ManualPollScheduler under PollScheduling.Key (a test runs each poll by hand).
+    public UsePolls(): ManualPollScheduler
+    {
+        const polls = new ManualPollScheduler()
+        this.Provider.registerInstance(PollScheduling.Key, polls)
+        return polls
+    }
+
     // Registers a ClipboardService whose writes land in the returned array.
     public UseClipboard(): string[]
     {
         const written: string[] = []
         this.Provider.registerInstance(ClipboardService.Key, new ClipboardService(this.Provider, async (text) => { written.push(text) }))
         return written
+    }
+}
+
+// A poll scheduler run by hand: Schedule records the poll; RunDue runs (and forgets) every poll still scheduled.
+export class ManualPollScheduler implements IPollScheduler
+{
+    private readonly due: Array<{ poll: () => void; cancelled: boolean; delayMs: number }> = []
+
+    public Schedule(delayMs: number, poll: () => void): IDisposable
+    {
+        const entry = { poll, cancelled: false, delayMs }
+        this.due.push(entry)
+        return { dispose: () => { entry.cancelled = true } }
+    }
+
+    // How many polls are scheduled and not cancelled.
+    public get Pending(): number
+    {
+        return this.due.filter(entry => !entry.cancelled).length
+    }
+
+    public get LastDelayMs(): number | undefined
+    {
+        return this.due[this.due.length - 1]?.delayMs
+    }
+
+    public RunDue(): void
+    {
+        const now = this.due.splice(0, this.due.length).filter(entry => !entry.cancelled)
+        for (const entry of now)
+        {
+            entry.poll()
+        }
     }
 }
 

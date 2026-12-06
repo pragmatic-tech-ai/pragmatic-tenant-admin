@@ -99,6 +99,13 @@ export abstract class TenantSectionService extends ServiceBase implements IActiv
         return this.Provider.getRequired(ContentHostService.Key)
     }
 
+    // Whether this section is for the tenant role admin only. The rail removes it for anyone else
+    // (TenantNavigationService.ApplyRoleVisibility). Default: visible to every signed-in session.
+    public get RequiresTenantAdmin(): boolean
+    {
+        return false
+    }
+
     protected abstract CreateRoot(): TenantPageViewModel
 
     // Pushes a page and loads it when it is a tenant page; shows it only while

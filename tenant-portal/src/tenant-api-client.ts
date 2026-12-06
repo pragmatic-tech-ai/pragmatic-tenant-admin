@@ -1,10 +1,42 @@
 import { ApiError, AppSessionClient, BrowserPage, type FetchFunction, type IPageLocation } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { TenantShell } from './shell/tenant-shell.js'
 import { TenantEventType } from './tenant-types.js'
-import type { AdminSnapshotDto, AdoptionLedgerDto, ConfigurationApplyDto, ConfigurationSecretDto, ConfigurationComponentDetailDto, ConfigurationComponentDto, ConfigurationDiffDto, ConfigurationVersionDto, ConfigurationVersionSummaryDto, CreateAccountParams, CreateEnvironmentParams, CreateGraphParams, EmailDomainsDto, EnrolHiveParams, EnvironmentDto, GrantMutationDto, GraphDto, HiveDto, HiveEnrolmentDto, HiveHealthDto, HiveRolloutDto, IReleasesSource, KeptIntentDto, KeptIntentListingDto, IssueTokenParams, ISecurityModelSource, ITokensSource, IUsersAccessSource, IWebSocketFactory, IWebSocketLike, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TenantEvent, TeamMemberDto, TenantProfileDto, TokenIssuedDto } from './tenant-types.js'
+import type { AdminSnapshotDto, AdoptionLedgerDto, AgentApprovalDto, AutomationActionDto, AutomationPolicyDto, ConfigurationApplyDto, ConfigurationSecretDto, ConfigurationComponentDetailDto, ConfigurationComponentDto, ConfigurationDiffDto, ConfigurationVersionDto, ConfigurationVersionSummaryDto, CreateAccountParams, CreateEnvironmentParams, CreateGraphParams, EmailDomainsDto, EnrolHiveParams, EnvironmentDto, GrantMutationDto, GraphDto, HiveDto, HiveEnrolmentDto, HiveHealthDto, HiveRolloutDto, IReleasesSource, KeptIntentDto, KeptIntentListingDto, IssueTokenParams, ISecurityModelSource, ITokensSource, IUsersAccessSource, IWebSocketFactory, IWebSocketLike, ManifestDto, SecurityCatalogDto, SecurityChangesDto, SecurityModelDto, ServiceTokenSummaryDto, TenantEvent, TeamMemberDto, TenantProfileDto, TokenIssuedDto } from './tenant-types.js'
 
 // The shell's error type: thrown for every non-2xx tenant-surface answer, its message the server's error text.
 export { ApiError }
+
+// A rejected automation-policy save (400 invalid_policy): the server's problems, shown to the tenant admin. Any other
+// failure of the save is rethrown unchanged.
+export class AutomationPolicyRejected extends Error
+{
+    private static readonly ErrorName = 'AutomationPolicyRejected'
+    private static readonly ProblemsField = 'problems'
+    private static readonly BadRequestStatus = 400
+    public readonly Problems: readonly string[]
+
+    public constructor(message: string, problems: readonly string[])
+    {
+        super(message)
+        this.name = AutomationPolicyRejected.ErrorName
+        this.Problems = problems
+    }
+
+    // This typed error when `error` is a 400 carrying a `problems` array; otherwise `error` itself, unchanged.
+    public static From(error: unknown): unknown
+    {
+        if (!(error instanceof ApiError) || error.Status !== AutomationPolicyRejected.BadRequestStatus)
+        {
+            return error
+        }
+        const raw = error.Body?.[AutomationPolicyRejected.ProblemsField]
+        if (!Array.isArray(raw))
+        {
+            return error
+        }
+        return new AutomationPolicyRejected(error.message, raw.map(problem => String(problem)))
+    }
+}
 
 // Real IWebSocketLike over the browser WebSocket; the ticket is its lone subprotocol.
 export class BrowserWebSocket implements IWebSocketLike
@@ -92,6 +124,12 @@ export class TenantApiClient extends AppSessionClient implements IReleasesSource
     private static readonly AdminTeamMembersLeaf = '/admin/team-members'
     private static readonly AdminSecurityChangesLeaf = '/admin/security-changes'
     private static readonly ReconnectDelayMs = 2000
+    private static readonly AutomationActionsRoute = '/tenant-api/automation/actions'
+    private static readonly AutomationPolicyRoute = '/tenant-api/automation/policy'
+    private static readonly AgentApprovalsRoute = '/tenant-api/automation/approvals'
+    private static readonly StatusQuery = '?status='
+    private static readonly RefuseLeaf = '/refuse'
+    private static readonly ReasonKey = 'reason'
 
     private readonly sockets: IWebSocketFactory
     private readonly handlers: Array<(ev: TenantEvent) => void> = []
@@ -159,6 +197,62 @@ export class TenantApiClient extends AppSessionClient implements IReleasesSource
     public async EnrolHive(params: EnrolHiveParams): Promise<HiveEnrolmentDto>
     {
         return await this.Post<HiveEnrolmentDto>(TenantApiClient.EnrolRoute, params)
+    }
+
+    // --- Agent automation (Lane C3b; tenant role admin) -----------------------------------------------------------------
+
+    // The action catalogue with each action's ceiling and the caller's effective level.
+    public async AutomationActions(): Promise<AutomationActionDto[]>
+    {
+        return (await this.Get<{ actions: AutomationActionDto[] }>(TenantApiClient.AutomationActionsRoute)).actions
+    }
+
+    public async AutomationPolicy(): Promise<AutomationPolicyDto>
+    {
+        return await this.Get<AutomationPolicyDto>(TenantApiClient.AutomationPolicyRoute)
+    }
+
+    // Saves the whole policy document. A 400 invalid_policy is thrown as AutomationPolicyRejected carrying its problems.
+    public async SaveAutomationPolicy(policy: AutomationPolicyDto): Promise<void>
+    {
+        try
+        {
+            await this.Put<unknown>(TenantApiClient.AutomationPolicyRoute, policy)
+        }
+        catch (e)
+        {
+            throw AutomationPolicyRejected.From(e)
+        }
+    }
+
+    // The agent approvals, newest first; `status` narrows them (pending | approved | refused | used | expired).
+    public async Approvals(status?: string): Promise<AgentApprovalDto[]>
+    {
+        const C = TenantApiClient
+        const route = status === undefined ? C.AgentApprovalsRoute : C.AgentApprovalsRoute + C.StatusQuery + encodeURIComponent(status)
+        return (await this.Get<{ approvals: AgentApprovalDto[] }>(route)).approvals
+    }
+
+    public async Approval(id: string): Promise<AgentApprovalDto>
+    {
+        return await this.Get<AgentApprovalDto>(this.AgentApprovalRoute(id))
+    }
+
+    // Approves a pending agent approval; a 409 means it was already resolved or expired.
+    public async ApproveApproval(id: string): Promise<void>
+    {
+        await this.Post<unknown>(this.AgentApprovalRoute(id) + TenantApiClient.ApproveLeaf)
+    }
+
+    // Refuses a pending agent approval with the reason (1-500 characters); a 409 means it was already resolved or expired.
+    public async RefuseApproval(id: string, reason: string): Promise<void>
+    {
+        await this.Post<unknown>(this.AgentApprovalRoute(id) + TenantApiClient.RefuseLeaf, { [TenantApiClient.ReasonKey]: reason })
+    }
+
+    private AgentApprovalRoute(id: string): string
+    {
+        return TenantApiClient.AgentApprovalsRoute + TenantApiClient.PathSeparator + encodeURIComponent(id)
     }
 
     // The platform's intents the hive keeps (C3.4; a connected engine only, 404 elsewhere).

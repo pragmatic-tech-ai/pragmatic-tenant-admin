@@ -31,6 +31,8 @@ export class TenantSessionService extends AppSessionService
     private static readonly ActivityTemplate = 'Activity ({count})'
     private static readonly CountToken = '{count}'
     private static readonly Blank = ''
+    // The tenant role that resolves agent approvals and edits the automation policy (the server's resolver role).
+    private static readonly TenantAdminRole = 'admin'
 
     private profile: TenantProfileDto | undefined
     private capabilities = new AdminCapabilities(undefined)
@@ -120,6 +122,13 @@ export class TenantSessionService extends AppSessionService
     public get OwnerContact(): string
     {
         return this.profile?.ownerContact ?? TenantSessionService.DefaultWhom
+    }
+
+    // Whether the session holds the tenant role admin (its `roles` claim, as the console's gate refreshed it): the
+    // sections for agent automation show only then. The server stays the gate.
+    public get IsTenantAdmin(): boolean
+    {
+        return this.Session?.HasRole(TenantSessionService.TenantAdminRole) === true
     }
 
     public Can(capability: AdminCapability): boolean
