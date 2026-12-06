@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { SessionGate, type SessionCookie, type SessionRecord, type SessionStore } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationPrincipal, SessionGate, type IServiceTokenAuthenticator, type SessionCookie, type SessionRecord, type SessionStore } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { TenantRecord } from '../platform-records.js'
 import type { ITenantDirectory } from '../tenant-api/tenant-directory.js'
 import { TenantRoleClaims } from './tenant-roles.js'
@@ -16,6 +16,11 @@ export interface IRequestTenant
  * it was issued in (the record was created no later than the session: a deleted, or deleted and re-created, tenant's
  * sessions are refused, which is how a tenant-wide revocation reaches the store), and its role claims are refreshed
  * from the tenant record (TenantRoleClaims), so an owner change bites at once.
+ *
+ * An automation session (a service principal's, TenantServiceBearer) gets the same tenant and incarnation checks but is
+ * NEVER bridged: its roles are the token's alone (2026-11-25 design Q14), so the bridge's owner derivation, including its
+ * fail-open to owner for a tenant with no recorded owner, can never reach it. Conversely a person's session that carries
+ * the service mark is refused (only the service path makes automation sessions).
  */
 export class TenantSessionRules
 {
@@ -23,10 +28,13 @@ export class TenantSessionRules
     {
     }
 
-    /** The session with its roles refreshed, or null when it is not a live tenant-plane session of `kind`. */
+    /** The session with its roles refreshed, or null when it is not a live tenant-plane session of `kind`. A person's
+     *  kind (Console, Desktop) is bridged and never carries the service mark; an Automation session must carry it and is
+     *  never bridged. */
     public Admit(record: SessionRecord | null, kind: TenantSessionKind): SessionRecord | null
     {
-        if (record === null || TenantSessionClaims.KindOf(record) !== kind)
+        const automation = kind === TenantSessionKind.Automation
+        if (record === null || TenantSessionClaims.KindOf(record) !== kind || AutomationPrincipal.IsService(record) !== automation)
         {
             return null
         }
@@ -36,7 +44,7 @@ export class TenantSessionRules
         {
             return null
         }
-        return TenantRoleClaims.Bridged(record, tenant)
+        return automation ? record : TenantRoleClaims.Bridged(record, tenant)
     }
 
     /** Whether the session was issued no earlier than the tenant record was created (an unreadable time fails closed). */
@@ -53,21 +61,37 @@ export class TenantSessionRules
  * incarnation, roles refreshed). A desktop bearer session never authenticates here; a session of another plane (the
  * platform operators', which carries no tenant) is refused. A mismatch reads as no session (the generic 401), so it is
  * not an oracle for a valid-but-wrong cookie.
+ *
+ * With a service authenticator (the in-hive console's TenantServiceBearer) a request bearing a service token of the
+ * console tenant's realm authenticates as that automation session instead, under the same tenant, incarnation and host
+ * checks and never bridged (TenantSessionRules). A request bearing none falls through to the cookie, exactly as before.
+ * The socket re-checks (ById, IsLive) read stored console sessions only: an automation session is never stored.
  */
 export class TenantSessionGate extends SessionGate
 {
     private static readonly HostHeader = 'host'
     private readonly rules: TenantSessionRules
 
-    public constructor(sessions: SessionStore, cookie: SessionCookie, private readonly hosts: IRequestTenant, tenants: Pick<ITenantDirectory, 'GetTenant'>)
+    public constructor(sessions: SessionStore, cookie: SessionCookie, private readonly hosts: IRequestTenant, tenants: Pick<ITenantDirectory, 'GetTenant'>, services?: IServiceTokenAuthenticator)
     {
-        super(sessions, cookie)
+        super(sessions, cookie, undefined, services)
         this.rules = new TenantSessionRules(tenants)
     }
 
     public override async Current(req: IncomingMessage): Promise<SessionRecord | null>
     {
-        const record = this.rules.Admit(await super.Current(req), TenantSessionKind.Console)
+        const service = await this.ServiceSession(req)
+        if (service !== null)
+        {
+            return this.OfHostTenant(req, this.rules.Admit(service, TenantSessionKind.Automation))
+        }
+        const token = this.Token(req)
+        return this.OfHostTenant(req, this.rules.Admit(token === null ? null : await this.Sessions.Validate(token), TenantSessionKind.Console))
+    }
+
+    /** The admitted session when it is of the tenant the request's host answers for; else null. */
+    private OfHostTenant(req: IncomingMessage, record: SessionRecord | null): SessionRecord | null
+    {
         if (record === null)
         {
             return null

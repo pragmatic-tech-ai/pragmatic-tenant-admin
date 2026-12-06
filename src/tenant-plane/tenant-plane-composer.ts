@@ -20,6 +20,7 @@ import { DesktopRelay, WsUpstreamDialer } from './tenant-auth/desktop-relay.js'
 import { DesktopSignInFlows } from './tenant-auth/desktop-sign-in-flows.js'
 import { DesktopTargets } from './tenant-auth/desktop-targets.js'
 import { RealmDesktopBearer } from './tenant-auth/realm-desktop-bearer.js'
+import { TenantServiceBearer } from './tenant-auth/tenant-service-bearer.js'
 import type { TenantPlane } from './tenant-auth/tenant-plane.js'
 import { TenantApiEndpoint } from './tenant-api/tenant-api-endpoint.js'
 import type { TenantGraphAccess } from './tenant-api/tenant-graph-access.js'
@@ -59,8 +60,8 @@ export interface TenantPlaneParts
     readonly Relay?: DesktopRelayWiring
     /** Mounts `/tenant-api/settings/email-domains`. */
     readonly EmailDomains?: ITenantEmailDomains
-    /** The one tenant an in-hive console serves: mounts `GET /desktop/console` and takes its realm's access tokens as
-     *  desktop bearers. */
+    /** The one tenant an in-hive console serves: mounts `GET /desktop/console`, takes its realm's access tokens as
+     *  desktop bearers, and its realm's service tokens on the tenant API as automation sessions (TenantServiceBearer). */
     readonly ConsoleTenantId?: string
     /** Whether `/desktop/console` names the realm's desktop sign-in (the setting `desktopRealmSignIn`): the in-hive
      *  console defaults on (off is the live loop's transitional mode; it withholds only the advert, its realm's access
@@ -157,7 +158,17 @@ export class TenantPlaneComposer
         const sessions = parts.Sessions
         const relyingParty = new OidcRelyingParty(parts.FlowStates)
         const clients = new TenantOidcClients(parts.Idp, parts.Directory, conn => new IdpAdminClient(conn), parts.Resolver, parts.ClientSecrets)
-        const gate = new TenantSessionGate(sessions.Store, sessions.Cookie, parts.Resolver, parts.Directory)
+        // The tenants' realms: their sign-in is named in /desktop/console, their access tokens are desktop bearers. The
+        // in-hive console always has its one realm (the setting only withholds the advert); the co-hosted tenant plane
+        // only when the setting turns it on and it mounts the desktop surface, the tenant then the request host's (lookup)
+        // or the token's (bearer).
+        const realms = parts.ConsoleTenantId !== undefined || (parts.Desktop === true && parts.DesktopRealmSignIn === true)
+            ? new DesktopRealms(parts.Idp, parts.Directory, parts.DesktopRealmSignIn ?? true)
+            : undefined
+        // The in-hive console takes its own tenant realm's service tokens as automation sessions (never bridged; the realm
+        // is always the console's, never one a token names). The co-hosted tenant plane has no one realm, so none.
+        const services = realms !== undefined && parts.ConsoleTenantId !== undefined ? new TenantServiceBearer(realms, parts.ConsoleTenantId) : undefined
+        const gate = new TenantSessionGate(sessions.Store, sessions.Cookie, parts.Resolver, parts.Directory, services)
         const api = new TenantApiEndpoint(parts.Service, parts.Directory, parts.Rollout, parts.Orchestrators, parts.Placement, parts.EmailDomains, parts.Graphs)
         const events = new TenantEventBus()
         const principals = parts.Principals ?? new TenantPrincipalSessions(sessions.Store)
@@ -168,11 +179,6 @@ export class TenantPlaneComposer
         }
         if (parts.Desktop === true)
         {
-            // The tenants' realms: their sign-in is named in /desktop/console, their access tokens are desktop bearers. The
-            // in-hive console always has its one realm (the setting only withholds the advert); the co-hosted tenant plane
-            // only when the setting turns it on, the tenant then the request host's (lookup) or the token's (bearer).
-            const realmMode = parts.ConsoleTenantId !== undefined || parts.DesktopRealmSignIn === true
-            const realms = realmMode ? new DesktopRealms(parts.Idp, parts.Directory, parts.DesktopRealmSignIn ?? true) : undefined
             const realmBearer = realms === undefined ? undefined : new RealmDesktopBearer(realms, parts.ConsoleTenantId)
             if (realmBearer !== undefined)
             {

@@ -19,11 +19,15 @@ import {
     type WsTicketStoreOptions,
 } from '@pragmatic-tech-ai/pragmatic-app-host'
 
-/** What a session authenticates: a console cookie, or the Plexus desktop bearer. A session without a kind is a Console one. */
+/**
+ * What a session authenticates: a console cookie, the Plexus desktop bearer, or a service principal's token on the tenant
+ * API (TenantServiceBearer; never stored). A session without a kind is a Console one.
+ */
 export enum TenantSessionKind
 {
     Console = 'console',
     Desktop = 'desktop',
+    Automation = 'automation',
 }
 
 /**
@@ -49,7 +53,7 @@ export class TenantSessionClaims
     /** The tenant whose realm signed the subject in (a fixed claim of the console's OIDC client). */
     public static readonly TenantClaim = 'tenant'
     public static readonly EmailClaim = 'email'
-    /** Present (`desktop`) only on a desktop bearer session. */
+    /** Present only on a desktop bearer session (`desktop`) and an automation session (`automation`). */
     public static readonly KindClaim = 'kind'
     /** The tenant roles (stage B: `admin`), as the realm issues them and the console's bridge adds them. */
     public static readonly RolesClaim = 'roles'
@@ -64,7 +68,8 @@ export class TenantSessionClaims
 
     public static KindOf(record: SessionRecord): TenantSessionKind
     {
-        return record.Claims.First(TenantSessionClaims.KindClaim) === TenantSessionKind.Desktop ? TenantSessionKind.Desktop : TenantSessionKind.Console
+        const kind = record.Claims.First(TenantSessionClaims.KindClaim)
+        return kind === TenantSessionKind.Desktop || kind === TenantSessionKind.Automation ? kind : TenantSessionKind.Console
     }
 
     /** The routes' view of a tenant-plane session record; undefined when it names no tenant. */
@@ -90,9 +95,10 @@ export class TenantSessionClaims
         {
             view.email = email
         }
-        if (C.KindOf(record) === TenantSessionKind.Desktop)
+        const kind = C.KindOf(record)
+        if (kind !== TenantSessionKind.Console)
         {
-            view.kind = TenantSessionKind.Desktop
+            view.kind = kind
         }
         return view
     }
