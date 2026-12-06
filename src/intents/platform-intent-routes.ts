@@ -1,4 +1,4 @@
-import { HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import {
     IntentChoice, IntentDecisionCall, IntentDecisionRefusal, IntentInternalLink, ProtocolDecodeError, ProtocolNames, RealmSubject, type KeptIntentView,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
@@ -11,12 +11,19 @@ import { HiveIntentsClientError, type IHiveIntentsAgent } from './hive-intents-c
  * `/reject` (tenant role `admin`) `{ IntentDigest }` ask the agent to sign the decision with the hive key, naming the
  * session's realm subject (the tenant's realm, the signed-in subject; never an email) as the approver, and answer the
  * intent's KeptIntentView. Refusals are `{ error, code }` with the agent's IntentDecisionRefusal code.
+ *
+ * Approving and rejecting are catalogued `tenant.intent.approve` / `tenant.intent.reject` with the None ceiling: they are
+ * the tenant's human control over platform-initiated changes (the leash, as Bucket 2 is), so no service principal may
+ * ever resolve one.
  */
 export class PlatformIntentRoutes
 {
     public static readonly IntentsPath = '/tenant-api/intents'
     public static readonly ApprovePath = '/tenant-api/intents/:id/approve'
     public static readonly RejectPath = '/tenant-api/intents/:id/reject'
+    /** The decisions' catalogue actions (None: the tenant's human control over the platform's intents). */
+    public static readonly ActionApprove = 'tenant.intent.approve'
+    public static readonly ActionReject = 'tenant.intent.reject'
     private static readonly IdParam = 'id'
     private static readonly DigestField = 'IntentDigest'
     private static readonly MaxBodyBytes = 4096
@@ -32,8 +39,8 @@ export class PlatformIntentRoutes
     {
         const P = PlatformIntentRoutes
         table.Add({ Method: HttpMethod.Get, Pattern: P.IntentsPath, Auth: RouteAuth.Session, Handler: ctx => this.Run(ctx, async () => ctx.WriteJson(P.StatusOk, (await this.agent.List()).ToJson())) })
-        table.Add({ Method: HttpMethod.Post, Pattern: P.ApprovePath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, BodyLimit: P.MaxBodyBytes, Handler: ctx => this.Run(ctx, session => this.Decide(ctx, session, IntentChoice.Approve)) })
-        table.Add({ Method: HttpMethod.Post, Pattern: P.RejectPath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, BodyLimit: P.MaxBodyBytes, Handler: ctx => this.Run(ctx, session => this.Decide(ctx, session, IntentChoice.Reject)) })
+        table.Add({ Method: HttpMethod.Post, Pattern: P.ApprovePath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, ActionId: P.ActionApprove, Ceiling: AutomationCeiling.None, BodyLimit: P.MaxBodyBytes, Handler: ctx => this.Run(ctx, session => this.Decide(ctx, session, IntentChoice.Approve)) })
+        table.Add({ Method: HttpMethod.Post, Pattern: P.RejectPath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, ActionId: P.ActionReject, Ceiling: AutomationCeiling.None, BodyLimit: P.MaxBodyBytes, Handler: ctx => this.Run(ctx, session => this.Decide(ctx, session, IntentChoice.Reject)) })
     }
 
     /** The approver a session decides as: the tenant's realm and the signed-in subject. */

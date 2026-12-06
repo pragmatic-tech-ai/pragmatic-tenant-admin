@@ -6,7 +6,9 @@ import {
     AppHost,
     AppHostConfig,
     AuditTrail,
+    AutomationCeiling,
     HostAllowList,
+    HttpMethod,
     MuralBundle,
     OidcLoginEndpoint,
     RouteAuth,
@@ -129,6 +131,10 @@ export class TenantConsoleHost implements IPrincipalConnections
     public static readonly TicketPath = '/tenant-api/ws-ticket'
     public static readonly EventsPath = '/tenant-api/events'
     public static readonly LogsStreamPath = '/tenant-api/environments/:name/logs/stream'
+    /** The session plumbing's catalogue actions (Autonomous, as on every console: they end or ticket the caller's own
+     *  session; a service session is never stored, so its logout ends nothing and its ticket redeems to no socket). */
+    public static readonly ActionLogout = 'tenant.session.logout'
+    public static readonly ActionWsTicket = 'tenant.session.ws-ticket'
     private static readonly NameParam = 'name'
     private static readonly IndexFile = 'index.html'
     private static readonly HostHeader = 'host'
@@ -274,13 +280,13 @@ export class TenantConsoleHost implements IPrincipalConnections
         const C = TenantConsoleHost
         const plane = this.options.Plane
         const table = new RouteTable()
-        new OidcLoginEndpoint(plane.relyingParty, plane.clients, plane.gate, {
+        C.MountSignIn(table, new OidcLoginEndpoint(plane.relyingParty, plane.clients, plane.gate, {
             BeginPath: C.BeginPath,
             CallbackPath: C.CallbackPath,
             Policy: TenantSessions.ConsolePolicy,
             SessionPaths: { Session: C.SessionPath, Logout: C.LogoutPath },
-        }).Register(table)
-        new WsTicketEndpoint(plane.sessions.Tickets).Register(table, C.TicketPath)
+        }))
+        new WsTicketEndpoint(plane.sessions.Tickets).Register(table, C.TicketPath, { ActionId: C.ActionWsTicket, Ceiling: AutomationCeiling.Autonomous })
         plane.api.Register(table)
         plane.configuration?.Register(table)
         plane.desktop?.Register(table, this.options.Registration)
@@ -290,6 +296,25 @@ export class TenantConsoleHost implements IPrincipalConnections
         // bearer itself and answers its own refusals before the handshake.
         table.AddSocket({ Pattern: DesktopRelay.Path, Auth: RouteAuth.Public, Admit: req => this.AdmitRelay(req), Handler: (ws, ctx) => this.AttachRelay(ws, ctx) })
         return table
+    }
+
+    /**
+     * Registers the OIDC sign-in surface, cataloguing its one mutation (`POST /tenant-auth/logout`). The endpoint offers no
+     * catalogue tag, so its routes are registered into a scratch table and re-homed, the logout route carrying
+     * `tenant.session.logout` (the pattern the ledger console uses).
+     */
+    private static MountSignIn(table: RouteTable, endpoint: OidcLoginEndpoint): void
+    {
+        const C = TenantConsoleHost
+        const scratch = new RouteTable()
+        endpoint.Register(scratch)
+        for (const route of scratch.All())
+        {
+            const definition = route.Definition
+            table.Add(definition.Method === HttpMethod.Post && definition.Pattern === C.LogoutPath
+                ? { ...definition, ActionId: C.ActionLogout, Ceiling: AutomationCeiling.Autonomous }
+                : definition)
+        }
     }
 
     /**

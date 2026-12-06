@@ -1,4 +1,4 @@
-import { HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import {
     AgentInternalLink, ConsoleAddress, ConsoleAddressOption, HiveEnrolmentCall, HiveEnrolmentRefusal, ProtocolDecodeError,
     type HiveEnrolmentStatus, type HiveLevel,
@@ -34,11 +34,16 @@ export class EngineConsoleAddress
  * `POST /tenant-api/hive/enrol` (tenant role `admin`) `{ Code, Level, IngressAddress? }` asks the hive agent to enrol
  * with the one-time code from the personal cabinet. Refusals are `{ error, code }` with the agent's
  * HiveEnrolmentRefusal code (the portal shows a fixed message per code); nothing from the platform's answer travels.
+ *
+ * Enrolling is catalogued `tenant.hive.enrol` with the None ceiling: it carries the one-time enrolment code and
+ * establishes the hive's trust with the platform (a credential), so no service principal may ever do it.
  */
 export class EnrolmentRoutes
 {
     public static readonly EnrolmentPath = '/tenant-api/hive/enrolment'
     public static readonly EnrolPath = '/tenant-api/hive/enrol'
+    /** The enrolment's catalogue action (None: a credential, never automated). */
+    public static readonly ActionEnrol = 'tenant.hive.enrol'
     private static readonly MaxBodyBytes = 4096
     private static readonly StatusOk = 200
     private static readonly StatusUnauthorized = 401
@@ -55,7 +60,7 @@ export class EnrolmentRoutes
     {
         const R = EnrolmentRoutes
         table.Add({ Method: HttpMethod.Get, Pattern: R.EnrolmentPath, Auth: RouteAuth.Session, Handler: ctx => this.Run(ctx, () => this.Status(ctx)) })
-        table.Add({ Method: HttpMethod.Post, Pattern: R.EnrolPath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, BodyLimit: R.MaxBodyBytes, Handler: ctx => this.Run(ctx, () => this.Enrol(ctx)) })
+        table.Add({ Method: HttpMethod.Post, Pattern: R.EnrolPath, Auth: RouteAuth.Session, Role: TenantRoles.Admin, ActionId: R.ActionEnrol, Ceiling: AutomationCeiling.None, BodyLimit: R.MaxBodyBytes, Handler: ctx => this.Run(ctx, () => this.Enrol(ctx)) })
     }
 
     /** The status the portal reads: the agent's, with how this console is reached. */

@@ -585,7 +585,8 @@ describe('TenantAdminServer', () =>
     it('a connected engine serves its intent endpoint on its own listener; the public listener has no route for its path', async () =>
     {
         const saRoot = writePod()
-        const podEnv = { ...env(), [Names.ServiceHostVar]: Names.ServiceHost, PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: 'system:serviceaccount:pragmatic-system:pragmatic-hive-h1-agent' }
+        // No portal bundle (an empty folder): a built tenant-portal would answer the unknown POST itself (405), not routing.
+        const podEnv = { ...env(), [Names.ServiceHostVar]: Names.ServiceHost, PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: 'system:serviceaccount:pragmatic-system:pragmatic-hive-h1-agent', [TenantAdminEnv.PortalDir]: root }
         const composition = await new TenantAdminServer(TenantAdminServer.ReadConfig(env()), new FakeRolloutClient()).Compose(podEnv, saRoot, () => undefined, db)
         const intents = composition.intents
         assert.ok(intents !== undefined, 'the endpoint is composed')
