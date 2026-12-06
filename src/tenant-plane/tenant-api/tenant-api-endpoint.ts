@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type RequestContext, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, HttpMethod, HttpProblem, RouteAuth, type ActionVariant, type RequestContext, type RouteDefinition, type RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { IEnvironmentService, MakerTokenDto } from '../environment-service-contract.js'
 import { EnvironmentDtoMapper } from '../environment-dto.js'
 import { TenantAdminCapabilities } from './tenant-admin-capabilities.js'
@@ -20,6 +20,7 @@ import { AdminProxyError, AdminProxyErrorKind } from '../admin-proxy.js'
 import { CreateFailedError, EnvironmentExistsError, EnvironmentNotDevelopmentError, EnvironmentNotFoundError, EnvironmentNotRuntimeError } from '../environment-service.js'
 import { UnsupportedBackendError } from '../hive-orchestrator.js'
 import { TenantGraphAccess } from './tenant-graph-access.js'
+import { EnvironmentGrantRoles } from './environment-grant-roles.js'
 import { TenantSignInInHiveError } from '../tenant-idp-mode.js'
 import type { CreateAccountParams, GrantMutationDto, IdentityConfigDto, IssueTokenParams, SecurityModelDto } from '@pragmatic-tech-ai/pragmatic-protocol'
 
@@ -111,6 +112,23 @@ export class TenantApiEndpoint
     private static readonly ActionRealmDisableAccount = 'tenant.realm.disable-account'
     private static readonly ActionRealmGrant = 'tenant.realm.grant'
     private static readonly ActionRealmRevoke = 'tenant.realm.revoke'
+    /** The grant / revoke variants, keyed on the body's `role` (EnvironmentGrantRoles): an ordinary coworker role is
+     *  Supervised; an Owner/Admin grant is Bucket 2 (None). Any other role, or none, resolves to the None fallback. */
+    private static readonly ActionRealmGrantOrdinary = 'tenant.realm.grant-ordinary'
+    private static readonly ActionRealmGrantPrivileged = 'tenant.realm.grant-privileged'
+    private static readonly ActionRealmRevokeOrdinary = 'tenant.realm.revoke-ordinary'
+    private static readonly ActionRealmRevokePrivileged = 'tenant.realm.revoke-privileged'
+    private static readonly GrantVariants: readonly ActionVariant[] = [
+        { ActionId: TenantApiEndpoint.ActionRealmGrantOrdinary, Ceiling: AutomationCeiling.Supervised, Applies: probe => EnvironmentGrantRoles.IsOrdinary(EnvironmentGrantRoles.RoleOf(probe)) },
+        { ActionId: TenantApiEndpoint.ActionRealmGrantPrivileged, Ceiling: AutomationCeiling.None, Applies: probe => EnvironmentGrantRoles.IsPrivileged(EnvironmentGrantRoles.RoleOf(probe)) },
+    ]
+    private static readonly RevokeVariants: readonly ActionVariant[] = [
+        { ActionId: TenantApiEndpoint.ActionRealmRevokeOrdinary, Ceiling: AutomationCeiling.Supervised, Applies: probe => EnvironmentGrantRoles.IsOrdinary(EnvironmentGrantRoles.RoleOf(probe)) },
+        { ActionId: TenantApiEndpoint.ActionRealmRevokePrivileged, Ceiling: AutomationCeiling.None, Applies: probe => EnvironmentGrantRoles.IsPrivileged(EnvironmentGrantRoles.RoleOf(probe)) },
+    ]
+    /** The identity configuration's IdP provider settings may hold an IdP client secret: never in an approval preview. */
+    private static readonly ProviderSettingsField = 'providerSettings'
+    private static readonly SetConfigSensitive: readonly string[] = [TenantApiEndpoint.ProviderSettingsField]
     private static readonly ActionRealmIssueToken = 'tenant.realm.issue-token'
     private static readonly ActionRealmRevokeToken = 'tenant.realm.revoke-token'
     private static readonly ActionRealmSetSecurityModel = 'tenant.realm.set-security-model'
@@ -244,7 +262,9 @@ export class TenantApiEndpoint
                 Handler: ctx => run(ctx, M.SessionOf(ctx)),
             })
         }
-        const write = (method: HttpMethod, pattern: string, access: TenantApiAccess, actionId: string, ceiling: AutomationCeiling, run: (ctx: RequestContext, session: TenantSession) => Promise<void>, bodyLimit?: number): void =>
+        // A mutation: its catalogue action and ceiling, and (`automation`) its role-discriminated variants or the body fields
+        // an approval preview redacts.
+        const write = (method: HttpMethod, pattern: string, access: TenantApiAccess, actionId: string, ceiling: AutomationCeiling, run: (ctx: RequestContext, session: TenantSession) => Promise<void>, bodyLimit?: number, automation: Pick<RouteDefinition, 'Variants' | 'Sensitive'> = {}): void =>
         {
             table.Add({
                 Method: method,
@@ -253,6 +273,7 @@ export class TenantApiEndpoint
                 ...M.RolesOf(access),
                 ActionId: actionId,
                 Ceiling: ceiling,
+                ...automation,
                 ...(bodyLimit === undefined ? {} : { BodyLimit: bodyLimit }),
                 Handler: ctx => run(ctx, M.SessionOf(ctx)),
             })
@@ -285,12 +306,19 @@ export class TenantApiEndpoint
             await this.service.AdminDisableAccount(name, ctx.Param(M.PrincipalParam))
             this.WriteJson(ctx.Response, M.StatusOk, { [M.OkKey]: true })
         }))
-        write(HttpMethod.Post, M.GrantsPath, R.Admin, M.ActionRealmGrant, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, true)))
-        write(HttpMethod.Delete, M.GrantsPath, R.Admin, M.ActionRealmRevoke, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, false)))
+        write(HttpMethod.Post, M.GrantsPath, R.Admin, M.ActionRealmGrant, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, true)), undefined, { Variants: M.GrantVariants })
+        write(HttpMethod.Delete, M.GrantsPath, R.Admin, M.ActionRealmRevoke, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminGrant(ctx.Request, ctx.Response, name, false)), undefined, { Variants: M.RevokeVariants })
         write(HttpMethod.Post, M.TokensPath, R.Admin, M.ActionRealmIssueToken, AutomationCeiling.None, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminIssueToken(ctx.Request, ctx.Response, name)))
         write(HttpMethod.Delete, M.TokensPath, R.Admin, M.ActionRealmRevokeToken, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminRevokeToken(ctx.Request, ctx.Response, name)))
         write(HttpMethod.Put, M.SecurityModelPath, R.Admin, M.ActionRealmSetSecurityModel, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetSecurityModel(ctx.Request, ctx.Response, name)))
-        write(HttpMethod.Put, M.ConfigPath, R.Admin, M.ActionRealmSetConfig, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx.Request, ctx.Response, name)))
+        // Sensitive marks (what a queued approval's preview redacts), judged per Supervised route: set-config's
+        // providerSettings may carry an IdP client secret. No other Supervised body carries a secret: hive target
+        // (version), environment create (name, type, template), start/stop/restart/delete and disable-account (no body),
+        // the ordinary grant/revoke (subject, role, resource), revoke-token (tokenRef, a reference, never the token),
+        // set-security-model (the model), graphs create/delete/promote (name, description, target), email domains (domain
+        // names). The secret-bearing routes (create-account, issue-token, maker-token, app-reader-grant, configuration
+        // put-secret) are None: they never queue, so no approval ever holds their bodies.
+        write(HttpMethod.Put, M.ConfigPath, R.Admin, M.ActionRealmSetConfig, AutomationCeiling.Supervised, (ctx, s) => this.RouteAdmin(ctx.Response, ctx.Param(M.NameParam), s, name => this.AdminSetConfig(ctx.Request, ctx.Response, name)), undefined, { Sensitive: M.SetConfigSensitive })
         const graphs = this.graphs
         if (graphs !== undefined)
         {

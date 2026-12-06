@@ -86,6 +86,9 @@ export class TenantConfigurationEndpoint
         read(C.ComponentPath, async (ctx, s) => ctx.WriteJson(C.StatusOk, await this.service.Component(s.tenantId, ctx.Param(C.ComponentParam))))
         read(C.VersionPath, async (ctx, s) => ctx.WriteJson(C.StatusOk, await this.service.Version(s.tenantId, ctx.Param(C.ComponentParam), C.VersionOf(ctx))))
         read(C.DiffPath, (ctx, s) => this.Diff(ctx, s))
+        // Sensitive marks, judged: a saved document holds no secret value (a secret setting takes a secret reference only;
+        // the repository refuses a literal secret), and apply names a version and a target, so neither is marked. A secret
+        // value travels only through put-secret, which is None: it never queues, so no approval ever holds it.
         table.Add({ Method: HttpMethod.Post, Pattern: C.VersionsPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionSave, Ceiling: AutomationCeiling.Supervised, BodyLimit: C.MaxBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.Save(c, s)) })
         table.Add({ Method: HttpMethod.Post, Pattern: C.ApplyPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionApply, Ceiling: AutomationCeiling.Supervised, Handler: ctx => this.Run(ctx, (c, s) => this.Apply(c, s)) })
         table.Add({ Method: HttpMethod.Put, Pattern: C.SecretPath, Auth: RouteAuth.Session, ...admin, ActionId: C.ActionPutSecret, Ceiling: AutomationCeiling.None, BodyLimit: C.MaxSecretBodyBytes, Handler: ctx => this.Run(ctx, (c, s) => this.PutSecret(c, s)) })

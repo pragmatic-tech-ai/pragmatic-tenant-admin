@@ -7,6 +7,8 @@ import {
     AppHostConfig,
     AuditTrail,
     AutomationCeiling,
+    AutomationEndpoint,
+    CatalogueConsole,
     HostAllowList,
     HttpMethod,
     MuralBundle,
@@ -16,6 +18,7 @@ import {
     UpgradeRefusal,
     WsTicketEndpoint,
     type AppHostConfigOptions,
+    type AutomationGate,
     type IAuditRepository,
     type SessionRecord,
     type SocketContext,
@@ -29,6 +32,7 @@ import { DesktopRelay } from './tenant-auth/desktop-relay.js'
 import type { IPrincipalConnections } from './tenant-auth/tenant-principal-sessions.js'
 import type { TenantHostResolver } from './tenant-auth/tenant-host-resolver.js'
 import type { TenantPlane } from './tenant-auth/tenant-plane.js'
+import { TenantRoles } from './tenant-auth/tenant-roles.js'
 import { TenantSessionClaims, TenantSessions, type TenantSession } from './tenant-auth/tenant-sessions.js'
 import { TenantEventType } from './tenant-api/tenant-events.js'
 import { TenantLogSocket } from './tenant-api/tenant-log-socket.js'
@@ -98,6 +102,13 @@ export interface TenantConsoleHostOptions
     readonly Registration?: ConsoleRegistration
     /** The audit trail of the console's routes; without it nothing is audited. */
     readonly Audit?: IAuditRepository
+    /**
+     * The automation gate (agentic identities C1) over the console's policy and approval stores: decides every service
+     * principal's governed request (run, refuse-and-point, queue an approval, redeem one) and mounts the automation
+     * endpoint at `/tenant-api/automation` (resolver: the tenant role `admin`). The in-hive console always wires it
+     * (TenantAdminServer); optional only so unit tests build a host without it.
+     */
+    readonly Automation?: AutomationGate
     /** Behind a trusted reverse proxy: the last x-forwarded-for / x-forwarded-proto hop is honoured. */
     readonly TrustedProxy?: boolean
 }
@@ -135,6 +146,8 @@ export class TenantConsoleHost implements IPrincipalConnections
      *  session; a service session is never stored, so its logout ends nothing and its ticket redeems to no socket). */
     public static readonly ActionLogout = 'tenant.session.logout'
     public static readonly ActionWsTicket = 'tenant.session.ws-ticket'
+    /** Where the automation endpoint (catalogue, policy, approvals) is mounted. */
+    public static readonly AutomationPrefix = '/tenant-api/automation'
     private static readonly NameParam = 'name'
     private static readonly IndexFile = 'index.html'
     private static readonly HostHeader = 'host'
@@ -224,6 +237,7 @@ export class TenantConsoleHost implements IPrincipalConnections
             Problems: new TenantConsoleProblems(),
             DenialLimiter: plane.sessions.Denials,
             Tickets: plane.sessions.Tickets,
+            Automation: o.Automation,
         })
         await appHost.Listen(port, host)
         this.appHost = appHost
@@ -253,6 +267,18 @@ export class TenantConsoleHost implements IPrincipalConnections
             // After the listener has closed, so a refusal audited while it closed is among the writes the relay waits for.
             await this.options.Plane.relay?.Close()
         }
+    }
+
+    /** What this host was composed of. */
+    public get Options(): TenantConsoleHostOptions
+    {
+        return this.options
+    }
+
+    /** The automation gate the host wires, or undefined (a unit test's host). */
+    public get Automation(): AutomationGate | undefined
+    {
+        return this.options.Automation
     }
 
     public Address(): { address: string; port: number }
@@ -290,6 +316,12 @@ export class TenantConsoleHost implements IPrincipalConnections
         plane.api.Register(table)
         plane.configuration?.Register(table)
         plane.desktop?.Register(table, this.options.Registration)
+        // The automation surface: its mutations (policy-set, approval-approve, approval-refuse) are None (Bucket 2), so no
+        // service principal ever loosens its own leash; a human holding the tenant role admin resolves and edits.
+        if (this.options.Automation !== undefined)
+        {
+            new AutomationEndpoint(this.options.Automation, { Console: CatalogueConsole.Tenant, Resolver: { Role: TenantRoles.Admin } }).Register(table, C.AutomationPrefix)
+        }
         table.AddSocket({ Pattern: C.EventsPath, Auth: RouteAuth.Session, Handler: (ws, ctx) => this.AdmitEvents(ws, ctx) })
         table.AddSocket({ Pattern: C.LogsStreamPath, Auth: RouteAuth.Session, Handler: (ws, ctx) => this.AdmitLogs(ws, ctx) })
         // Public on the host and on any Host (TenantHostAllowList admits /desktop/*): the relay authenticates the desktop

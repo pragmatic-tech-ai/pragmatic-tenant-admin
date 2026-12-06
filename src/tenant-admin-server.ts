@@ -11,6 +11,7 @@ import { ConsoleOwnerResetFollower } from './console-owner-reset-follower.js'
 import type { SeededTenantDirectory } from './tenant-api/seeded-tenant-directory.js'
 import { ConsoleDelivery } from './console-delivery.js'
 import { TenantAdminDatabase, TenantAdminRegistry } from './tenant-admin-database.js'
+import { AutomationGate } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { TenantAdminImport } from './tenant-admin-import.js'
 import { UnconfiguredRolloutClient } from './tenant-api/unconfigured-rollout-client.js'
 import { HttpRolloutClient } from './tenant-api/http-rollout-client.js'
@@ -469,6 +470,9 @@ export class TenantAdminServer
             Registration: advertSettings === undefined ? undefined : registration,
             Audit: await db.Audit(),
             TrustedProxy: cfg.trustedProxy,
+            // Always on: the gate decides every service principal's governed request (a service token of this console's
+            // tenant realm, TenantServiceBearer); human sessions never reach it.
+            Automation: new AutomationGate(await db.AutomationPolicies(), await db.Approvals()),
         }
         // A connected engine's console also serves "connect this hive" (C3.3), through its hive agent.
         const enrolment = EngineConsoleHost.EnrolmentRoutesOf(env)

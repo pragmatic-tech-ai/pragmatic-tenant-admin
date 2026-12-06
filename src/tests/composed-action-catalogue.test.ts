@@ -8,7 +8,8 @@ import { ConsoleCompositionFixture } from './console-composition-fixture.js'
 /**
  * The console's whole route table, as production composes it (TenantAdminServer.Compose), is a complete action
  * catalogue: the tenant API, the configuration repository, the session plumbing, the desktop surface and, on a connected
- * engine, the EngineConsoleHost's enrolment and platform-intent routes. The automation gate asserts this at boot, so a
+ * engine, the EngineConsoleHost's enrolment and platform-intent routes, and the automation endpoint's Bucket-2 controls.
+ * (The grant/revoke variants are pinned in tenant-automation-wiring.test.ts.) The automation gate asserts this at boot, so a
  * mutation added anywhere in the composition without an id and a ceiling fails here first. The full id -> ceiling list is
  * pinned: a ceiling change is a reviewed change to this file.
  */
@@ -50,6 +51,9 @@ class Fixture
         ['tenant.desktop.sign-in-begin', AutomationCeiling.None],
         ['tenant.desktop.sign-in-complete', AutomationCeiling.None],
         ['tenant.desktop.sign-out', AutomationCeiling.None],
+        ['tenant.automation.policy-set', AutomationCeiling.None],
+        ['tenant.automation.approval-approve', AutomationCeiling.None],
+        ['tenant.automation.approval-refuse', AutomationCeiling.None],
         [Fixture.EnrolId, AutomationCeiling.None],
         [Fixture.IntentApproveId, AutomationCeiling.None],
         [Fixture.IntentRejectId, AutomationCeiling.None],
