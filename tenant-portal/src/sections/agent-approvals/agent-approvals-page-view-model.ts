@@ -88,6 +88,8 @@ export class AgentApprovalRowViewModel extends Observable
 export class AgentApprovalsPageViewModel extends TenantPageViewModel implements IShownPage
 {
     public static readonly PollIntervalMs = 5000
+    /** What the list says when an approval link names an approval the console does not know. */
+    public static readonly NotFoundMessage = 'That agent request was not found. It may have been removed, or the link is incomplete.'
     private static readonly AllValue = ''
     private static readonly AllLabel = 'All'
     private static readonly ApproveTitle = 'Approve agent request'
@@ -168,6 +170,12 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         return this.noticeText
     }
 
+    // Says the approval a link named was not found (its detail went back here); stays until the admin acts.
+    public ShowNotFound(): void
+    {
+        this.SetNotice(AgentApprovalsPageViewModel.NotFoundMessage)
+    }
+
     // Polls while the page is on screen: the first poll is scheduled when it shows, each next one after the last landed.
     public OnShown(): void
     {
@@ -239,8 +247,8 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         await this.Resolve(() => this.Session.Client.RefuseApproval(approval.id, reason))
     }
 
-    // Resolves through the console and refreshes the list. A 409 (already resolved or expired) refreshes the list and
-    // says so in the notice; any other failure propagates to the command's guard.
+    // Resolves through the console and refreshes the list and the header's pending badge. A 409 (already resolved or
+    // expired) refreshes them and says so in the notice; any other failure propagates to the command's guard.
     private async Resolve(action: () => Promise<void>): Promise<void>
     {
         try
@@ -252,12 +260,14 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
             if (e instanceof ApiError && e.Status === ApiError.ConflictStatus)
             {
                 await this.Refresh()
+                await this.section.CountPending()
                 this.SetNotice(AgentApprovalsPageViewModel.AlreadyResolvedMessage)
                 return
             }
             throw e
         }
         await this.Refresh()
+        await this.section.CountPending()
     }
 
     private SetNotice(next: string): void

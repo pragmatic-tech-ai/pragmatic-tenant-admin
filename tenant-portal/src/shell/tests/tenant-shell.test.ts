@@ -4,7 +4,9 @@ import type { IServiceProvider } from '@pragmatic-tech-ai/mural/runtime'
 import { ApplicationService, ServiceKey, ServiceProvider } from '@pragmatic-tech-ai/mural/runtime'
 import { NavigationDestination } from '@pragmatic-tech-ai/mural/framework/shell/services/navigation-service.js'
 import { Capability } from '@pragmatic-tech-ai/mural/framework/shell/module.js'
-import { AppSessionService, type IPageLocation } from '@pragmatic-tech-ai/pragmatic-app-shell'
+import { AppSessionService, DeepLink, type IPageLocation } from '@pragmatic-tech-ai/pragmatic-app-shell'
+import { AgentApprovalDetailPageViewModel } from '../../sections/agent-approvals/agent-approval-detail-page-view-model.js'
+import { AgentApprovalsSectionService } from '../../sections/agent-approvals/agent-approvals-section-service.js'
 import { ApiError, TenantApiClient } from '../../tenant-api-client.js'
 import type { IWebSocketFactory, IWebSocketLike } from '../../tenant-types.js'
 import { TenantEventType } from '../../tenant-types.js'
@@ -526,6 +528,49 @@ describe('TenantApplications', () =>
         apps.StartShell(app, TenantTestHost.SessionFor())
         assert.deepEqual(page.Assigned, ['/tenant-auth/oidc/begin'])
         assert.equal(app.Services.getRequired(TenantSessionService.Key).IsSignedIn, false)
+    })
+
+    it('a 401 on the profile keeps the approval deep link through the new sign-in', async () =>
+    {
+        const client = new TenantApiClient(new NoSockets(), async () => ({ ok: false, status: 401, json: async () => ({ error: 'gone' }) }) as Response)
+        const page = new RecordingPage()
+        const apps = new TenantApplications(client, page, '/')
+        const app = await apps.LoadShell()
+        apps.StartShell(app, TenantTestHost.SessionFor(), client, DeepLink.Of('?approval=apr-1'))
+        assert.deepEqual(page.Assigned, ['/tenant-auth/oidc/begin?return=' + encodeURIComponent('/?approval=apr-1')])
+    })
+
+    it('a deep link opens that agent approval for a tenant admin (Agent approvals in front, its detail by id)', async () =>
+    {
+        const api = new FakeTenantApi()
+        api.ApprovalsList = [{ id: 'apr-1', status: 'pending', action: 'tenant.environment.create', method: 'POST', path: '/tenant-api/environments', preview: '{}', submittedAt: '2026-12-06T09:00:00.000Z', expiresAt: '2026-12-13T09:00:00.000Z' }]
+        const apps = new TenantApplications(api.AsClient(), new RecordingPage(), '/')
+        const app = await apps.LoadShell()
+        TenantApplications.StartShell(app.Services, api.AsClient(), TenantTestHost.SessionFor(), TenantTestHost.Profile(TenantTestHost.AllCapabilities), new FakeReloader(), DeepLink.Of('?approval=apr-1'))
+        await Tick.Settle()
+        const section = app.Services.getRequired(AgentApprovalsSectionService.Key)
+        assert.ok(section.Current instanceof AgentApprovalDetailPageViewModel)
+        assert.equal(section.IsActive, true, 'brought to the front')
+        assert.equal((section.Current as AgentApprovalDetailPageViewModel).ActionLabel, 'tenant.environment.create')
+        assert.ok(api.Calls.some(c => c[0] === 'Approval' && c[1] === 'apr-1'))
+        assert.equal(section.PendingCount, 1, 'the pending badge of the admin started')
+        section.dispose()
+    })
+
+    it('a deep link is ignored for anyone but a tenant admin: no detail, no badge, no automation call', async () =>
+    {
+        const api = new FakeTenantApi()
+        const provider = new ServiceProvider()
+        const host = new TenantTestHost(api)
+        host.Session.Initialize(api.AsClient(), TenantTestHost.SessionFor(TenantTestHost.Email, []), host.Reloader)
+        provider.registerInstance(TenantSessionService.Key, host.Session)
+        const section = new AgentApprovalsSectionService(host.Provider)
+        host.Provider.registerInstance(AgentApprovalsSectionService.Key, section)
+        TenantApplications.OpenDeepLink(host.Provider, host.Session, DeepLink.Of('?approval=apr-1'))
+        await Tick.Settle()
+        assert.equal(section.Current, undefined)
+        assert.equal(section.HasPending, false)
+        assert.equal(api.Calls.filter(c => c[0] === 'Approval' || c[0] === 'Approvals').length, 0)
     })
 
     it("shows the boot's reason on the sign-in page, which offers the identity provider only", () =>

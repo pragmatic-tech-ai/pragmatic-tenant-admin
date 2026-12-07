@@ -16,6 +16,7 @@
 import TenantSessionService from "./shell/tenant-session-service.js"
 import OverviewSectionService from "./sections/overview/overview-section-service.js"
 import ApprovalsSectionService from "./sections/approvals/approvals-section-service.js"
+import AgentApprovalsSectionService from "./sections/agent-approvals/agent-approvals-section-service.js"
 
 resources AppResources {
     DataTemplate [ DataType = TenantSessionService ] {
@@ -36,6 +37,12 @@ resources AppResources {
                 Button [ DockPanel.Dock = Right, Variant = Secondary, Command = $service(ApprovalsSectionService).OpenCommand, Margin = (0,0,16,0),
                          Visibility = $service(ApprovalsSectionService).HasPending << ToVisibility ] {
                     TextBlock [ Text = $service(ApprovalsSectionService).PendingText ]
+                }
+                // The agent approvals waiting for a tenant admin (Lane F): hidden at none, and for anyone else (it never
+                // counts for them). Distinct from the platform's changes above.
+                Button [ DockPanel.Dock = Right, Variant = Secondary, Command = $service(AgentApprovalsSectionService).OpenCommand, Margin = (0,0,16,0),
+                         Visibility = $service(AgentApprovalsSectionService).HasPending << ToVisibility ] {
+                    TextBlock [ Text = $service(AgentApprovalsSectionService).PendingText ]
                 }
                 Button [ DockPanel.Dock = Right, Variant = Text, Command = $service(OverviewSectionService).OpenActivityCommand,
                          Margin = (0,0,16,0) ] {

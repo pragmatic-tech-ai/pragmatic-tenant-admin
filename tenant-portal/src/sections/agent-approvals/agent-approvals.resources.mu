@@ -90,7 +90,17 @@ resources AgentApprovalsResources {
                 TextBlock [ Text = $StatusLabel, Foreground = @Fg1, Margin = (0,4,0,0) ]
             }
 
-            Border [ DockPanel.Dock = Top, Style = @TenantPanel ] {
+            TextBlock [ DockPanel.Dock = Top, Text = "Loading the agent request...", Foreground = @Fg2,
+                        Visibility = $IsLoading << ToVisibility ]
+            StackPanel [ DockPanel.Dock = Top, Orientation = Vertical, Visibility = $IsError << ToVisibility ] {
+                TextBlock [ Text = "Could not load the agent request.", Foreground = @StateDangerInk ]
+                TextBlock [ Text = $ErrorText, Foreground = @StateDangerInk, TextWrapping = Wrap ]
+            }
+            StackPanel [ DockPanel.Dock = Top, Orientation = Vertical, Visibility = $IsDenied << ToVisibility ] {
+                TextBlock [ Text = "You don't have access to agent approvals", Style = @UiLabel, Foreground = @Fg0 ]
+            }
+
+            Border [ DockPanel.Dock = Top, Style = @TenantPanel, Visibility = $IsPopulated << ToVisibility ] {
                 StackPanel [ Orientation = Vertical ] {
                     TextBlock [ Text = "Request", Style = @UiCaption, Foreground = @Fg2 ]
                     TextBlock [ Text = $MethodPathLabel, Style = @Code, Foreground = @Fg0, TextWrapping = Wrap, Margin = (0,0,0,10) ]

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { ApiError } from '../../../tenant-api-client.js'
 import type { AgentApprovalDto } from '../../../tenant-types.js'
 import { PageState } from '../../../shell/tenant-page-view-model.js'
-import { FakeTenantApi, Tick, TenantTestHost, type FakeDialogService, type ManualPollScheduler } from '../../../shell/tests/tenant-test-fixtures.js'
+import type { IDisposable } from '@pragmatic-tech-ai/todl-runtime'
+import { FakeTenantApi, Tick, TenantTestHost, TestRail, type FakeDialogService, type ManualPollScheduler } from '../../../shell/tests/tenant-test-fixtures.js'
+import { PageVisibilityService, type IPageVisibility } from '../../../shell/page-visibility.js'
 import { AgentApprovalDetailPageViewModel } from '../agent-approval-detail-page-view-model.js'
 import { AgentApprovalsPageViewModel } from '../agent-approvals-page-view-model.js'
 import { AgentApprovalsSectionService } from '../agent-approvals-section-service.js'
@@ -215,5 +217,254 @@ describe('Agent approvals section', () =>
         list.Rows.Get(0)!.OpenCommand.Execute()
         await Tick.Settle()
         assert.equal(fx.Polls.Pending, 0, 'the list stopped polling under the detail, and the detail schedules none')
+    })
+})
+
+/** A page whose visibility a test flips by hand. */
+class ManualPageVisibility implements IPageVisibility
+{
+    private visible = true
+    private readonly listeners = new Set<() => void>()
+
+    public get IsVisible(): boolean
+    {
+        return this.visible
+    }
+
+    public get Listeners(): number
+    {
+        return this.listeners.size
+    }
+
+    public OnChange(listener: () => void): IDisposable
+    {
+        this.listeners.add(listener)
+        return { dispose: () => { this.listeners.delete(listener) } }
+    }
+
+    public Set(visible: boolean): void
+    {
+        this.visible = visible
+        for (const listener of [...this.listeners])
+        {
+            listener()
+        }
+    }
+}
+
+describe('Agent approvals: open by id (the approval deep link)', () =>
+{
+    it('OpenApprovalById presents the detail over the list and brings the section forward; the detail reads the approval by id', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending', { preview: '{"name":"dev1"}' }), Fixture.Approval('a2', 'approved')])
+        const rail = new TestRail(fx.Host.Provider)
+        fx.Host.Provider.registerInstance(AgentApprovalsSectionService.Key, fx.Section)
+        rail.Add(AgentApprovalsSectionService.Key)
+        fx.Section.OpenApprovalById('a1')
+        await Tick.Settle()
+        assert.equal(rail.Navigation.ActiveService, fx.Section, 'brought to the front')
+        const detail = fx.Content
+        assert.ok(detail instanceof AgentApprovalDetailPageViewModel)
+        assert.equal(detail.State, PageState.Populated)
+        assert.deepEqual([detail.ActionLabel, detail.StatusLabel, detail.Preview], ['tenant.environment.create', 'pending', '{"name":"dev1"}'])
+        assert.deepEqual(fx.Api.Calls.filter(c => c[0] === 'Approval'), [['Approval', 'a1']])
+        detail.BackCommand.Execute()
+        await Tick.Settle()
+        assert.ok(fx.Content instanceof AgentApprovalsPageViewModel, 'Back lands on the list under it')
+    })
+
+    it('the id-only detail raises its labels once the approval lands (nothing shows before)', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const detail = AgentApprovalDetailPageViewModel.ById(fx.Host.Session, fx.Section, 'a1')
+        assert.deepEqual([detail.ActionLabel, detail.Preview, detail.SubmittedLabel, detail.IsResolved], ['', '', '', false])
+        const raised: string[] = []
+        for (const property of ['ActionLabel', 'StatusLabel', 'Preview', 'SubmittedLabel', 'ExpiresLabel'])
+        {
+            detail.PropertyChanged(property).subscribe(() => raised.push(property))
+        }
+        await detail.Refresh()
+        assert.deepEqual(raised, ['ActionLabel', 'StatusLabel', 'Preview', 'SubmittedLabel', 'ExpiresLabel'])
+        assert.equal(detail.ActionLabel, 'tenant.environment.create')
+    })
+
+    it('an id that does not exist lands on the list with a not-found notice, not a blank page', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        fx.Section.OpenApprovalById('nope')
+        await Tick.Settle()
+        const list = fx.Content
+        assert.ok(list instanceof AgentApprovalsPageViewModel)
+        assert.equal(list.NoticeText, AgentApprovalsPageViewModel.NotFoundMessage)
+        assert.match(list.NoticeText, /not found/)
+        assert.deepEqual(list.Rows.ToArray().map(r => r.Approval.id), ['a1'])
+    })
+
+    it('another failure reading the approval stays on the detail as an error (it is not a not-found)', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        fx.Api.FailOn.set('Approval', new ApiError(500, 'boom'))
+        fx.Section.OpenApprovalById('a1')
+        await Tick.Settle()
+        assert.ok(fx.Content instanceof AgentApprovalDetailPageViewModel)
+        assert.equal((fx.Content as AgentApprovalDetailPageViewModel).State, PageState.Error)
+    })
+})
+
+describe('Agent approvals: the pending badge (tenant admin only)', () =>
+{
+    const Badge = (fx: Fixture): ManualPageVisibility =>
+    {
+        const visibility = new ManualPageVisibility()
+        fx.Host.Provider.registerInstance(PageVisibilityService.Key, visibility)
+        return visibility
+    }
+
+    it('counts only pending approvals, says "N agent approvals", and polls every 30 s', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending'), Fixture.Approval('a2', 'approved'), Fixture.Approval('a3', 'pending'), Fixture.Approval('a4', 'expired')])
+        Badge(fx)
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending, fx.Section.PendingText], [0, false, ''], 'nothing before it starts')
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending, fx.Section.PendingText], [2, true, '2 agent approvals'])
+        assert.deepEqual(fx.Api.ApprovalsStatuses, ['pending'], 'it asks the console for pending only')
+        assert.equal(fx.Polls.Pending, 1)
+        assert.equal(fx.Polls.LastDelayMs, AgentApprovalsSectionService.BadgePollMs)
+        assert.equal(AgentApprovalsSectionService.BadgePollMs, 30000)
+        fx.Api.ApprovalsList[0].status = 'refused'
+        fx.Polls.RunDue()
+        await Tick.Settle()
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.PendingText], [1, '1 agent approval'], 'one poll after a refusal')
+        fx.Api.ApprovalsList[2].status = 'expired'
+        fx.Polls.RunDue()
+        await Tick.Settle()
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending, fx.Section.PendingText], [0, false, ''], 'one poll after an expiry')
+        assert.equal(fx.Polls.Pending, 1, 'it keeps polling')
+    })
+
+    it('raises PendingCount, HasPending and PendingText when the count changes', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        const raised: string[] = []
+        for (const property of ['PendingCount', 'HasPending', 'PendingText'])
+        {
+            fx.Section.PropertyChanged(property).subscribe(() => raised.push(property))
+        }
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.deepEqual(raised, ['PendingCount', 'HasPending', 'PendingText'])
+    })
+
+    it('a non-admin gets no badge and never calls the automation surface', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        fx.Host.Session.Initialize(fx.Api.AsClient(), TenantTestHost.SessionFor(TenantTestHost.Email, []), fx.Host.Reloader)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending], [0, false])
+        assert.equal(fx.Api.Count('Approvals'), 0)
+        assert.equal(fx.Polls.Pending, 0)
+    })
+
+    it('starting twice polls once', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        fx.Section.StartPendingBadge()
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.equal(fx.Api.Count('Approvals'), 1)
+        assert.equal(fx.Polls.Pending, 1)
+    })
+
+    it('a hidden page stops the poll; visible again counts at once and resumes', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const visibility = Badge(fx)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        visibility.Set(false)
+        assert.equal(fx.Polls.Pending, 0, 'hidden: no poll')
+        const reads = fx.Api.Count('Approvals')
+        fx.Api.ApprovalsList.push(Fixture.Approval('a2', 'pending'))
+        visibility.Set(true)
+        await Tick.Settle()
+        assert.equal(fx.Api.Count('Approvals'), reads + 1)
+        assert.equal(fx.Section.PendingCount, 2)
+        assert.equal(fx.Polls.Pending, 1, 'resumed')
+    })
+
+    it('a hidden page when a poll lands schedules no next one', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const visibility = Badge(fx)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        fx.Polls.RunDue()
+        visibility.Set(false)
+        await Tick.Settle()
+        assert.equal(fx.Polls.Pending, 0)
+    })
+
+    it('discarding the section stops the poll and the visibility watch', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const visibility = Badge(fx)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.equal(visibility.Listeners, 1)
+        fx.Section.dispose()
+        assert.equal(fx.Polls.Pending, 0)
+        assert.equal(visibility.Listeners, 0)
+    })
+
+    it('a failed count clears the badge, and the poll goes on', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.equal(fx.Section.PendingCount, 1)
+        fx.Api.FailOn.set('Approvals', new ApiError(ApiError.ForbiddenStatus, 'Forbidden'))
+        fx.Polls.RunDue()
+        await Tick.Settle()
+        assert.equal(fx.Section.PendingCount, 0)
+        assert.equal(fx.Polls.Pending, 1)
+    })
+
+    it('approving from the list recounts the badge at once', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.equal(fx.Section.PendingCount, 1)
+        const list = await fx.List()
+        list.Rows.Get(0)!.ApproveCommand.Execute()
+        await Tick.Settle()
+        ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).ConfirmCommand.Execute()
+        await Tick.Settle()
+        assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending], [0, false])
+    })
+
+    it('the badge click brings Agent approvals to the front', () =>
+    {
+        const fx = new Fixture()
+        const rail = new TestRail(fx.Host.Provider)
+        fx.Host.Provider.registerInstance(AgentApprovalsSectionService.Key, fx.Section)
+        rail.Add(AgentApprovalsSectionService.Key)
+        fx.Section.OpenCommand.Execute()
+        assert.equal(rail.Navigation.ActiveService, fx.Section)
+    })
+
+    it('the intent badge keeps its own words: the two badges stay distinct', () =>
+    {
+        assert.notEqual(AgentApprovalsSectionService.BadgeText(2), '2 changes to approve')
+        assert.equal(AgentApprovalsSectionService.BadgeText(2), '2 agent approvals')
+        assert.equal(AgentApprovalsSectionService.BadgeText(1), '1 agent approval')
+        assert.equal(AgentApprovalsSectionService.BadgeText(0), '')
     })
 })

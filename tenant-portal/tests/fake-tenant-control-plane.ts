@@ -44,6 +44,9 @@ export class FakeTenantControlPlane
     private static readonly ProtocolSeparator = ','
     private static readonly AdminRole = 'admin'
     public static readonly BeginLoginPath = '/tenant-auth/oidc/begin'
+    private static readonly ReturnQueryKey = 'return'
+    // The console link app-host's AutomationLinks puts in every approval view (`https://<console host>/?approval=<id>`).
+    private static readonly ConsoleLinkPrefix = 'https://console-tenant-1.example.com/?approval='
     public static readonly IdpPageText = 'Identity provider sign-in (e2e stub)'
     private static readonly IdpPage = '<!doctype html><title>IdP</title><p>Identity provider sign-in (e2e stub)</p>'
     private static readonly HtmlType = 'text/html'
@@ -139,6 +142,7 @@ export class FakeTenantControlPlane
         id: FakeTenantControlPlane.AgentApprovalId, status: FakeTenantControlPlane.PendingStatus, action: FakeTenantControlPlane.AgentApprovalAction,
         method: 'POST', path: FakeTenantControlPlane.AgentApprovalPath, preview: '{"name":"dev1","template":"dev-blank","type":"development"}',
         submittedAt: '2026-12-06T09:00:00.000Z', expiresAt: '2026-12-13T09:00:00.000Z',
+        link: FakeTenantControlPlane.ConsoleLinkPrefix + FakeTenantControlPlane.AgentApprovalId,
     }]
     // Every call to the automation surface, in order (method, path, parsed body).
     public readonly AutomationCalls: Array<{ method: string; path: string; body: unknown }> = []
@@ -153,6 +157,8 @@ export class FakeTenantControlPlane
     public static readonly SessionFailureMessage = 'session store unavailable'
     public LogoutCalls = 0
     public BeginLoginCalls = 0
+    // The `return` each sign-in began with (null: none), as the console's OidcLoginEndpoint reads it.
+    public readonly BeginLoginReturns: Array<string | null> = []
     // The socket tickets minted and not yet used, and how many upgrades came without a valid one.
     private readonly tickets = new Set<string>()
     private ticketCount = 0
@@ -471,6 +477,7 @@ export class FakeTenantControlPlane
         if (path === FakeTenantControlPlane.BeginLoginPath)
         {
             this.BeginLoginCalls++
+            this.BeginLoginReturns.push(new URL(req.url ?? FakeTenantControlPlane.RootPath, 'http://' + FakeTenantControlPlane.HostLocal).searchParams.get(FakeTenantControlPlane.ReturnQueryKey))
             res.writeHead(200, { [FakeTenantControlPlane.ContentTypeHeader]: FakeTenantControlPlane.HtmlType })
             res.end(FakeTenantControlPlane.IdpPage)
             return
