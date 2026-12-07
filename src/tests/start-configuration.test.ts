@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { AppliedConfiguration, ComponentStartConfiguration, SettingValueEncoding, type IStartProcess } from '@pragmatic-tech-ai/pragmatic-configuration'
 import { SettingType } from '@pragmatic-tech-ai/pragmatic-component'
 import { ConsoleConfiguration } from '../configuration/console-configuration.js'
+import { ConsoleStartFallback } from '../configuration/console-start-fallback.js'
 import { TenantAdminComponent } from '../tenant-admin-component.js'
 import { TenantAdminServer } from '../tenant-admin-server.js'
 
@@ -34,10 +35,10 @@ class StartWorld
         }
     }
 
-    public static async Configuration(folder: string, core: Record<string, unknown>): Promise<string>
+    public static async Configuration(folder: string, core: Record<string, unknown>, more: Record<string, Record<string, unknown>> = {}): Promise<string>
     {
         const descriptor = TenantAdminComponent.Descriptor()
-        const applied = new AppliedConfiguration('acme', descriptor.Name, 3, descriptor.Version, descriptor.ContentDigest(), { options: { core } } as never)
+        const applied = new AppliedConfiguration('acme', descriptor.Name, 3, descriptor.Version, descriptor.ContentDigest(), { options: { core, ...more } } as never)
         const path = join(folder, 'configuration.json')
         await writeFile(path, applied.ToCanonicalJson())
         return path
@@ -121,6 +122,21 @@ describe('the console reads its configuration at start', () =>
             const client = TenantAdminServer.RolloutClientFrom({ PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL: 'https://channel.test', PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN_FILE: join(folder, 'token'), PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID: 'h1' })
             assert.equal((client as unknown as { bearerToken: string }).bearerToken, 'file-token', 'the token is the content of the file')
             assert.throws(() => TenantAdminServer.RolloutClientFrom({ PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL: 'https://channel.test', PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID: 'h1' }), /PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN/)
+        })
+    })
+
+    it('a partial approval email group the console applied to itself refuses the start, naming the missing settings, and is put back', async () =>
+    {
+        await StartWorld.InFolder(async folder =>
+        {
+            const process = new ExitRecorder()
+            const env = StartWorld.Env(await StartWorld.Configuration(folder, Core, { approvalEmail: { smtpHost: 'smtp.acme.test', smtpPort: 587, smtpTls: 'starttls', smtpUser: 'mailer' } }))
+            const revert = { Reverted: 0, Revert: async (): Promise<boolean> => { revert.Reverted++; return true } }
+            await assert.rejects(ConsoleStartFallback.Start(TenantAdminComponent.Declaration, env, e => TenantAdminServer.ReadConfig(e), revert, process))
+            assert.equal(process.Code, 78)
+            assert.equal(revert.Reverted, 1, 'the previous configuration is put back')
+            assert.match(process.Text, /PRAGMATIC_TENANT_ADMIN_SMTP_PASSWORD_FILE, PRAGMATIC_TENANT_ADMIN_SMTP_FROM, PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO/)
+            assert.doesNotMatch(process.Text, /smtp\.acme\.test|mailer/, 'no value in the refusal')
         })
     })
 })

@@ -4,6 +4,7 @@ import { request } from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AuditEntry } from '@pragmatic-tech-ai/pragmatic-app-host'
+import type { IMailSender, MailMessage } from '@pragmatic-tech-ai/pragmatic-mail'
 import { FakeOidcIdp, TlsTestRealm, type TlsTestRealmRoute } from '@pragmatic-tech-ai/pragmatic-identity-source-oidc/testing'
 import { TenantAdminEnv, TenantRoles, TenantServiceBearer, TenantSessionClaims, type TenantRecord } from '../tenant-plane/index.js'
 import type { TenantAdminComposition } from '../tenant-admin-server.js'
@@ -119,14 +120,17 @@ class Console
 
     public readonly Realm = new TenantRealm()
     public readonly Fixture = new ConsoleCompositionFixture()
+    /** What the composition logged. */
+    public readonly Lines: string[] = []
     public Composition!: TenantAdminComposition
     private port = 0
 
-    public static async Start(tenant: TenantRecord = ConsoleCompositionFixture.Tenant()): Promise<Console>
+    /** `env` adds settings (the approval email group); `mail` replaces the SMTP sender (an in-process sink). */
+    public static async Start(tenant: TenantRecord = ConsoleCompositionFixture.Tenant(), env: (root: string) => NodeJS.ProcessEnv = () => ({}), mail?: IMailSender): Promise<Console>
     {
         const c = new Console()
         const idpEnv = await c.Realm.Start(c.Fixture.Root)
-        c.Composition = await c.Fixture.Compose(c.Fixture.Env(true, idpEnv), tenant)
+        c.Composition = await c.Fixture.Compose(c.Fixture.Env(true, { ...idpEnv, ...env(c.Fixture.Root) }), tenant, mail, line => c.Lines.push(line))
         await c.Composition.host.Listen(0, Console.Loopback)
         c.port = c.Composition.host.Address().port
         return c
@@ -435,5 +439,103 @@ describe('tenant console automation on a tenant with NO recorded owner', () =>
         // The person on the same unowned tenant still fails open to owner, exactly as before.
         const human = await c.Send('PUT', K.EmailDomainsPath, await c.Cookie(), { domains: ['acme.test'] })
         assert.equal(human.status, 200, JSON.stringify(human.body))
+    })
+})
+
+/** The approval email group, every setting set, its password file written under `root`. */
+class MailSettings
+{
+    public static readonly Password = 'smtp-pw-SENTINEL-9b1c'
+    public static readonly PasswordFileName = 'smtp-password'
+    public static readonly Recipients = ['owner@acme.test', 'ops@acme.test']
+    public static readonly LinkBase = 'https://' + ConsoleCompositionFixture.ConsoleHost + '/?approval='
+    public static readonly SettleMs = 2000
+    public static readonly QuietMs = 250
+    public static readonly StepMs = 10
+
+    public static Env(root: string, port: number = 587): NodeJS.ProcessEnv
+    {
+        const file = join(root, MailSettings.PasswordFileName)
+        writeFileSync(file, MailSettings.Password)
+        return {
+            [TenantAdminEnv.SmtpHost]: '127.0.0.1',
+            [TenantAdminEnv.SmtpPort]: String(port),
+            [TenantAdminEnv.SmtpTls]: 'starttls',
+            [TenantAdminEnv.SmtpUser]: 'mailer',
+            [TenantAdminEnv.SmtpPasswordFile]: file,
+            [TenantAdminEnv.SmtpFrom]: 'Pragmatic <noreply@acme.test>',
+            [TenantAdminEnv.ApprovalNotifyTo]: MailSettings.Recipients.join(', '),
+        }
+    }
+
+    /** Waits until `done` holds (or the settle window ends). */
+    public static async Until(done: () => boolean, ms: number = MailSettings.SettleMs): Promise<void>
+    {
+        const end = Date.now() + ms
+        while (!done() && Date.now() < end)
+        {
+            await new Promise(resolve => setTimeout(resolve, MailSettings.StepMs))
+        }
+    }
+}
+
+/** An in-process SMTP sink: records every mail the console would send. */
+class MailSink implements IMailSender
+{
+    public readonly Sent: MailMessage[] = []
+
+    public Send(message: MailMessage): Promise<void>
+    {
+        this.Sent.push(message)
+        return Promise.resolve()
+    }
+}
+
+describe('tenant console approval link and approval email (Lane F2)', () =>
+{
+    let c: Console | undefined
+    const K = Console
+
+    afterEach(async () =>
+    {
+        await c?.Stop()
+        c = undefined
+    })
+
+    it('the 202 and the approval view carry the console link https://<consoleHost>/?approval=<id>', async () =>
+    {
+        c = await Console.Start()
+        const queued = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: 'dev9', template: 'dev-blank', type: 'development' })
+        assert.equal(queued.status, 202, JSON.stringify(queued.body))
+        const approval = queued.body.approval as { id: string; link?: string }
+        assert.equal(approval.link, MailSettings.LinkBase + approval.id)
+        const view = await c.Send('GET', K.ApprovalsPath + approval.id, await c.Cookie())
+        assert.equal(view.body.link, MailSettings.LinkBase + approval.id)
+    })
+
+    it('with the SMTP group set, a queued approval mails the configured recipients once; an identical re-send mails nothing', async () =>
+    {
+        const sink = new MailSink()
+        c = await Console.Start(ConsoleCompositionFixture.Tenant(), root => MailSettings.Env(root), sink)
+        const body = { name: 'dev10', template: 'dev-blank', type: 'development' }
+        const queued = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), body)
+        assert.equal(queued.status, 202)
+        await MailSettings.Until(() => sink.Sent.length > 0)
+        assert.equal(sink.Sent.length, 1)
+        assert.deepEqual(sink.Sent[0].To, MailSettings.Recipients)
+        const again = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), body)
+        assert.equal(Console.ApprovalOf(again).id, Console.ApprovalOf(queued).id)
+        await MailSettings.Until(() => sink.Sent.length > 1, MailSettings.QuietMs)
+        assert.equal(sink.Sent.length, 1, 'the re-send found the pending approval: no second mail')
+    })
+
+    it('without the SMTP group, nothing is mailed and the composition logs approval email off once', async () =>
+    {
+        const sink = new MailSink()
+        c = await Console.Start(ConsoleCompositionFixture.Tenant(), () => ({}), sink)
+        assert.deepEqual(c.Lines.filter(line => line.startsWith('approval email: ')), ['approval email: off (no SMTP settings)'])
+        assert.equal((await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: 'dev11', template: 'dev-blank', type: 'development' })).status, 202)
+        await MailSettings.Until(() => sink.Sent.length > 0, MailSettings.QuietMs)
+        assert.equal(sink.Sent.length, 0)
     })
 })

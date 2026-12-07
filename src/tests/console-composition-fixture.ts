@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PgSession } from '@pragmatic-tech-ai/pragmatic-realm-adapters'
 import { SqlTestSessions } from '@pragmatic-tech-ai/pragmatic-realm-adapters/testing'
+import type { IMailSender } from '@pragmatic-tech-ai/pragmatic-mail'
 import type { HiveRecord, TenantRecord } from '../tenant-plane/index.js'
 import { UnconfiguredRolloutClient } from '../tenant-api/unconfigured-rollout-client.js'
 import { TenantAdminDatabase } from '../tenant-admin-database.js'
@@ -85,8 +86,11 @@ export class ConsoleCompositionFixture
         return { ...env, [F.ModeVar]: F.Connected, [F.AgentUrlVar]: F.AgentUrl, [F.AgentTokenFileVar]: tokenFile, [F.ConsoleHostVar]: F.ConsoleHost }
     }
 
-    /** Composes the console over this fixture's data root and database (seed: `tenant` and one hive). */
-    public async Compose(env: NodeJS.ProcessEnv, tenant: TenantRecord = ConsoleCompositionFixture.Tenant()): Promise<TenantAdminComposition>
+    /**
+     * Composes the console over this fixture's data root and database (seed: `tenant` and one hive). `mail` replaces the
+     * SMTP sender of a configured approval email group (an in-process sink); `log` receives the composition's lines.
+     */
+    public async Compose(env: NodeJS.ProcessEnv, tenant: TenantRecord = ConsoleCompositionFixture.Tenant(), mail?: IMailSender, log: (line: string) => void = () => undefined): Promise<TenantAdminComposition>
     {
         const F = ConsoleCompositionFixture
         const hive: HiveRecord = {
@@ -96,7 +100,7 @@ export class ConsoleCompositionFixture
         }
         writeFileSync(join(this.Root, F.SeedFile), JSON.stringify({ tenant, hives: [hive] }))
         writeFileSync(join(this.Root, F.MasterKeyFile), randomBytes(F.KeyBytes))
-        return await new TenantAdminServer(TenantAdminServer.ReadConfig(env), new UnconfiguredRolloutClient()).Compose(env, undefined, () => undefined, this.Database)
+        return await new TenantAdminServer(TenantAdminServer.ReadConfig(env), new UnconfiguredRolloutClient(), mail).Compose(env, undefined, log, this.Database)
     }
 
     public Dispose(): void
