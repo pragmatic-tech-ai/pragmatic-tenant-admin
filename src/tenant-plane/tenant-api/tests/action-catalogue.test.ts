@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AutomationCeiling, RouteCatalogue, RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, RoleRef, RouteCatalogue, RouteRoleActionCatalogue, RouteTable } from '@pragmatic-tech-ai/pragmatic-app-host'
 import type { CatalogueEntry } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { TenantRoles } from '../../tenant-auth/tenant-roles.js'
 import { TenantApiEndpoint } from '../tenant-api-endpoint.js'
 import { TenantConfigurationEndpoint } from '../tenant-configuration-endpoint.js'
 
@@ -16,10 +17,12 @@ class Fixture
     private static readonly GrantId = 'tenant.realm.grant'
     private static readonly CreateAccountId = 'tenant.realm.create-account'
     private static readonly PutSecretId = 'tenant.configuration.put-secret'
+    private static readonly HiveTargetId = 'tenant.hive.target'
 
     public static get Grant(): string { return Fixture.GrantId }
     public static get CreateAccount(): string { return Fixture.CreateAccountId }
     public static get PutSecret(): string { return Fixture.PutSecretId }
+    public static get HiveTarget(): string { return Fixture.HiveTargetId }
 
     public static Catalogue(): readonly CatalogueEntry[]
     {
@@ -47,4 +50,17 @@ test('the credential and Owner/operator-grant routes carry the None ceiling (the
     assert.equal(ceilingOf(Fixture.Grant), AutomationCeiling.None)
     assert.equal(ceilingOf(Fixture.CreateAccount), AutomationCeiling.None)
     assert.equal(ceilingOf(Fixture.PutSecret), AutomationCeiling.None)
+})
+
+test('every catalogued action is reachable by an enumerated role', () =>
+{
+    assert.doesNotThrow(() => RouteRoleActionCatalogue.AssertComplete(Fixture.Table().All()))
+})
+
+test('the projection attributes a dual-gated action to both its tenant role and its application role', () =>
+{
+    const sets = RouteRoleActionCatalogue.Of(Fixture.Table().All()).All()
+    const actionsOf = (role: RoleRef): readonly string[] => sets.find(set => set.Role.Equals(role))?.Actions ?? []
+    assert.ok(actionsOf(RoleRef.TenantRole(TenantRoles.Admin)).includes(Fixture.HiveTarget))
+    assert.ok(actionsOf(RoleRef.ApplicationRole(TenantRoles.EnvironmentAdmin)).includes(Fixture.HiveTarget))
 })

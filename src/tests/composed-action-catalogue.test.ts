@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AutomationCeiling, RouteCatalogue, type CatalogueEntry, type Route } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationCeiling, RouteCatalogue, RouteRoleActionCatalogue, type CatalogueEntry, type Route } from '@pragmatic-tech-ai/pragmatic-app-host'
 import { EngineConsoleHost } from '../enrolment/engine-console-host.js'
 import { TenantConsoleHost } from '../tenant-plane/index.js'
 import { ConsoleCompositionFixture } from './console-composition-fixture.js'
@@ -92,6 +92,7 @@ test('a connected engine composes the EngineConsoleHost, and its whole table is 
     const { host, routes } = await Fixture.Composed(true)
     assert.ok(host instanceof EngineConsoleHost, 'the connected engine composes the EngineConsoleHost')
     assert.doesNotThrow(() => RouteCatalogue.AssertComplete(routes))
+    assert.doesNotThrow(() => RouteRoleActionCatalogue.AssertComplete(routes))
 })
 
 test('the composed catalogue pins every action id and its ceiling', async () =>
@@ -122,5 +123,6 @@ test('any other console (no connected engine) is a complete catalogue too, witho
     const { host, routes, catalogue } = await Fixture.Composed(false)
     assert.ok(!(host instanceof EngineConsoleHost))
     assert.doesNotThrow(() => RouteCatalogue.AssertComplete(routes))
+    assert.doesNotThrow(() => RouteRoleActionCatalogue.AssertComplete(routes))
     assert.deepEqual(Fixture.Pairs(catalogue.filter(entry => !entry.Variant)), Fixture.Expected.filter(([id]) => !Fixture.EngineOnly.has(id)))
 })
