@@ -77,8 +77,8 @@ accounts the tenant's admin creates there, B1):
   `new AutomationGate(database.AutomationPolicies(), database.Approvals(), undefined, { Console, Links, Notifier })`
   (C1's SQL stores in the console database; the same instance whichever host, `TenantConsoleHost` or
   `EngineConsoleHost`, serves it; the options are Lane F's, below) and the host passes it to `AppHost` (which asserts
-  the whole table a complete catalogue at construction, so an uncatalogued mutation refuses to boot). It decides every service principal's governed request: run, refuse-and-point
-  (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
+  the whole table a complete catalogue at construction, so an uncatalogued mutation refuses to boot). It decides every
+  service principal's governed request: run, refuse-and-point (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
   (`Pragmatic-Approval: <id>`, once; 409 `approval_conflict` otherwise). Human sessions never reach it.
 - **The endpoint**: C1's `AutomationEndpoint` at `/tenant-api/automation` (`actions`, `policy`, `approvals[/:id]`,
   `approvals/:id/approve|refuse`), console `tenant`, resolver the tenant role `admin`. Its mutations
