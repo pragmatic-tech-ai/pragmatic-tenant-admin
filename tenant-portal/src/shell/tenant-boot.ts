@@ -2,6 +2,7 @@ import type { Application, IServiceProvider } from '@pragmatic-tech-ai/mural/run
 import { NavigationService } from '@pragmatic-tech-ai/mural/framework/shell/services/navigation-service.js'
 import { ApiError, AppShellBoot, BrowserPage, BrowserShellMount, type AppSession, type AppSessionClient, type DeepLink, type IPageNavigator, type IPageReloader, type IShellApplications } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { AgentApprovalsSectionService } from '../sections/agent-approvals/agent-approvals-section-service.js'
+import { BrowserPageHistory, type IPageHistory } from './page-history.js'
 import { TenantApiClient } from '../tenant-api-client.js'
 import type { TenantProfileDto } from '../tenant-types.js'
 import { TenantLiveUpdateBridge } from './tenant-live-update-bridge.js'
@@ -13,7 +14,8 @@ import { TenantSignInHost } from './tenant-sign-in-host.js'
 // signed-out visitor goes straight to the identity provider), app.mu (the shell) when there is a session. Before the
 // shell is imported the profile is read (its capabilities and identity plate); a 401 there means the session is
 // gone, so the browser goes back to the identity provider instead of starting the shell (keeping an approval deep
-// link). With a session, an approval deep link (`/?approval=<id>`) opens that agent approval for a tenant admin.
+// link). With a session, an approval deep link (`/?approval=<id>`) opens that agent approval for a tenant admin, and
+// the address bar drops the consumed query (a reload, or a later visit to the bookmark-less page, does not reopen it).
 export class TenantApplications implements IShellApplications<Application>
 {
     private static readonly LiveUpdateFailed = 'TenantBoot: live update failed'
@@ -23,8 +25,9 @@ export class TenantApplications implements IShellApplications<Application>
     private profileRefused = false
 
     // `pagePath` is the page's path (`window.location.pathname`): a new sign-in returns there with the deep link.
+    // `history` is the address bar the consumed deep link is dropped from.
     public constructor(private readonly client: TenantApiClient, private readonly page: IPageReloader & IPageNavigator,
-        private readonly pagePath: string = TenantApplications.RootPath)
+        private readonly pagePath: string = TenantApplications.RootPath, private readonly history: IPageHistory = new BrowserPageHistory())
     {
     }
 
@@ -59,6 +62,10 @@ export class TenantApplications implements IShellApplications<Application>
             return
         }
         TenantApplications.StartShell(app.Services, this.client, session, this.profile, this.page, deepLink)
+        if (deepLink !== undefined)
+        {
+            this.history.ReplacePath(this.pagePath)
+        }
     }
 
     public Mount(app: Application): void

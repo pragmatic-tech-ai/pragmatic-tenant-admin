@@ -490,6 +490,18 @@ class MailSettings
     }
 }
 
+/** A relay that never answers: every send stays pending forever (a hung SMTP server). */
+class HungSender implements IMailSender
+{
+    public Calls = 0
+
+    public Send(): Promise<void>
+    {
+        this.Calls++
+        return new Promise<void>(() => undefined)
+    }
+}
+
 /** An in-process SMTP sink: records every mail the console would send. */
 class MailSink implements IMailSender
 {
@@ -574,6 +586,20 @@ describe('tenant console approval link and approval email (Lane F2)', () =>
         }
     })
 
+    it('a relay that never answers: the 202 is not held for the mail (it arrives at once while the send hangs)', async () =>
+    {
+        const hung = new HungSender()
+        c = await Console.Start(ConsoleCompositionFixture.Tenant(), root => MailSettings.Env(root), hung)
+        const bearer = await c.Bearer()
+        const started = Date.now()
+        const queued = await c.Send('POST', K.EnvironmentsPath, bearer, { name: 'dev13', template: 'dev-blank', type: 'development' })
+        const elapsed = Date.now() - started
+        assert.equal(queued.status, 202)
+        assert.ok(elapsed < 1000, 'the 202 came in ' + String(elapsed) + ' ms')
+        await MailSettings.Until(() => hung.Calls > 0)
+        assert.equal(hung.Calls, 1, 'the send was started, and is still hanging')
+    })
+
     it('SMTP configured but unreachable: the 202 is still prompt; one log line names the failure, never the password', async () =>
     {
         const closed = await MailSettings.ClosedPort()
@@ -583,8 +609,9 @@ describe('tenant console approval link and approval email (Lane F2)', () =>
         try
         {
             c = await Console.Start(ConsoleCompositionFixture.Tenant(), root => MailSettings.Env(root, closed))
+            const bearer = await c.Bearer()
             const started = Date.now()
-            const queued = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: 'dev12', template: 'dev-blank', type: 'development' })
+            const queued = await c.Send('POST', K.EnvironmentsPath, bearer, { name: 'dev12', template: 'dev-blank', type: 'development' })
             const elapsed = Date.now() - started
             assert.equal(queued.status, 202)
             assert.ok(elapsed < 1000, 'the 202 came in ' + String(elapsed) + ' ms')

@@ -67,6 +67,7 @@ class TenantText
     public static readonly AgentApprovalBadgeWord = 'agent approval'
     public static readonly NotFoundNotice = 'That agent request was not found. It may have been removed, or the link is incomplete.'
     public static readonly PendingQuery = '?status=pending'
+    public static readonly NoQuery = ''
     public static readonly RefuseReason = 'not during the freeze'
     public static readonly ApprovedStatus = 'approved'
     public static readonly TurnOff = 'Turn off'
@@ -446,6 +447,7 @@ test.describe('tenant admin portal', () =>
         await expect(TenantSteps.Visible(page, TenantText.PreviewCaption)).toBeVisible()
         await expect(TenantSteps.Visible(page, TenantText.PreviewText)).toBeVisible()
         expect(fake.AutomationCalls.some(c => c.method === TenantText.Get && c.path === FakeTenantControlPlane.AgentApprovalsPath + TenantText.PathSeparator + FakeTenantControlPlane.AgentApprovalId)).toBe(true)
+        expect(new URL(page.url()).search).toBe(TenantText.NoQuery)
         await TenantSteps.Click(page, TenantText.Back)
         await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
         await TenantSteps.ExpectNoBrokenText(page)
@@ -464,7 +466,7 @@ test.describe('tenant admin portal', () =>
     {
         await TenantSteps.Boot(page, base)
         await expect(TenantSteps.Visible(page, TenantText.OneAgentApproval)).toBeVisible()
-        expect(fake.AutomationCalls.some(c => c.method === TenantText.Get && c.path === FakeTenantControlPlane.AgentApprovalsPath)).toBe(true)
+        expect(fake.AutomationCalls.some(c => c.method === TenantText.Get && c.path === FakeTenantControlPlane.AgentApprovalsPath && c.query === TenantText.PendingQuery)).toBe(true)
         await TenantSteps.Click(page, TenantText.OneAgentApproval)
         await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
         await TenantSteps.ClickLowest(page, TenantText.Approve)

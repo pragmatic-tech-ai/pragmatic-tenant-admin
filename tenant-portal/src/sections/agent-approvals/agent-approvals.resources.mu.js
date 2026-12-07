@@ -260,7 +260,7 @@ export class AgentApprovalsResources extends ResourceDictionary {
             const _border50 = new Border();
             _border50.set_property_value(DockPanel.DockKey, Dock.Top);
             _border50.set_property_value(Border.StyleKey, DynamicResource(_border50, "TenantPanel"));
-            _border50.set_property_value(Border.VisibilityKey, DataContextBinding(_border50, "IsPopulated", ToVisibility));
+            _border50.set_property_value(Border.VisibilityKey, DataContextBinding(_border50, "HasApproval", ToVisibility));
             const _stackPanel51 = new StackPanel();
             _stackPanel51.set_property_value(StackPanel.OrientationKey, Orientation.Vertical);
             const _textBlock52 = new TextBlock();

@@ -9,7 +9,7 @@ import type { AgentApprovalsSectionService } from './agent-approvals-section-ser
 // One agent approval's detail, read-only: the action, the request it covers, the preview (redacted by the server), the
 // lifetimes and, once resolved, who resolved it, when and the refusal reason. Approve and Refuse live on the list rows.
 // Loading re-reads the approval, so a just-resolved one shows its resolution. Opened from a list row (the approval in
-// hand) or by id alone (ById: the approval deep link), when nothing shows until the approval lands; an id the console
+// hand: Of) or by id alone (ById: the approval deep link), when nothing shows until the approval lands; an id the console
 // does not know (404) goes back to the list, which says it was not found.
 export class AgentApprovalDetailPageViewModel extends TenantPageViewModel
 {
@@ -18,23 +18,33 @@ export class AgentApprovalDetailPageViewModel extends TenantPageViewModel
     /** Every label read from the approval, raised when a load replaces it. */
     private static readonly DerivedProperties: readonly string[] = [
         'ActionLabel', 'StatusLabel', 'MethodPathLabel', 'Preview', 'SubmittedLabel', 'ExpiresLabel', 'ResolvedByLabel',
-        'ResolvedAtLabel', 'ReasonLabel', 'IsResolved', 'HasReason',
+        'ResolvedAtLabel', 'ReasonLabel', 'IsResolved', 'HasReason', 'HasApproval',
     ]
 
     private approval: AgentApprovalDto | undefined
-    private readonly id: string
 
-    public constructor(session: TenantSessionService, private readonly section: AgentApprovalsSectionService, approval: AgentApprovalDto | string)
+    private constructor(session: TenantSessionService, private readonly section: AgentApprovalsSectionService, private readonly id: string, approval: AgentApprovalDto | undefined)
     {
         super(session)
-        this.approval = typeof approval === 'string' ? undefined : approval
-        this.id = typeof approval === 'string' ? approval : approval.id
+        this.approval = approval
+    }
+
+    // The detail of an approval in hand (a list row); loading re-reads it.
+    public static Of(session: TenantSessionService, section: AgentApprovalsSectionService, approval: AgentApprovalDto): AgentApprovalDetailPageViewModel
+    {
+        return new AgentApprovalDetailPageViewModel(session, section, approval.id, approval)
     }
 
     // The detail of the approval `id`, read from the console when it loads (the approval deep link).
     public static ById(session: TenantSessionService, section: AgentApprovalsSectionService, id: string): AgentApprovalDetailPageViewModel
     {
-        return new AgentApprovalDetailPageViewModel(session, section, id)
+        return new AgentApprovalDetailPageViewModel(session, section, id, undefined)
+    }
+
+    // Whether the approval is in hand (shown while a re-read runs or fails; an id-only detail has none until it lands).
+    public get HasApproval(): boolean
+    {
+        return this.approval !== undefined
     }
 
     public get ApprovalId(): string

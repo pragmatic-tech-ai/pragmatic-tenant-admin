@@ -38,6 +38,8 @@ export class AgentApprovalsSectionService extends TenantSectionService
     private badgeStarted = false
     private badgeDisposed = false
     private badgeCounting = false
+    // The latest count started: an older count landing after a newer one (a poll overtaken by a resolve) is dropped.
+    private countGeneration = 0
     private badgePoll: IDisposable | undefined
     private visibilityWatch: IDisposable | undefined
 
@@ -95,7 +97,7 @@ export class AgentApprovalsSectionService extends TenantSectionService
 
     public OpenApproval(approval: AgentApprovalDto): void
     {
-        this.Present(new AgentApprovalDetailPageViewModel(this.Session, this, approval))
+        this.Present(AgentApprovalDetailPageViewModel.Of(this.Session, this, approval))
     }
 
     // Opens one approval by id over the list and brings the section forward (the approval deep link).
@@ -128,21 +130,28 @@ export class AgentApprovalsSectionService extends TenantSectionService
         void this.BadgeTick()
     }
 
-    // Recounts the pending approvals now (after a resolve). A failed read counts none.
+    // Recounts the pending approvals now (after a resolve). A failed read counts none; only the latest count started
+    // lands.
     public async CountPending(): Promise<void>
     {
+        const generation = ++this.countGeneration
         if (!this.Session.IsTenantAdmin)
         {
             this.SetPending(0)
             return
         }
+        let count = 0
         try
         {
-            this.SetPending((await this.Session.Client.Approvals(AgentApprovalsSectionService.PendingStatus)).length)
+            count = (await this.Session.Client.Approvals(AgentApprovalsSectionService.PendingStatus)).length
         }
         catch
         {
-            this.SetPending(0)
+            count = 0
+        }
+        if (generation === this.countGeneration)
+        {
+            this.SetPending(count)
         }
     }
 

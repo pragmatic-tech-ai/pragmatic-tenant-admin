@@ -18,11 +18,12 @@ export class TenantAdminApprovalMail
 {
     public static readonly OffLine = 'approval email: off (no SMTP settings)'
     private static readonly OnPrefix = 'approval email: on ('
-    private static readonly OnInfix = ', '
-    private static readonly RecipientsSuffix = ' recipients)'
+    private static readonly Separator = ', '
+    private static readonly RecipientsSuffix = ' recipients'
+    private static readonly NoLinkNote = ', no approval link (no console host)'
+    private static readonly OnSuffix = ')'
     private static readonly ErrorPrefix = 'approval email: '
     private static readonly MissingPrefix = 'approval email: the SMTP settings are set only in part; missing: '
-    private static readonly ListSeparator = ', '
     private static readonly EmptyString = ''
     private static readonly TitlePrefix = 'Pragmatic tenant console ('
     private static readonly TitleSuffix = ')'
@@ -59,7 +60,7 @@ export class TenantAdminApprovalMail
         const missing = M.Required.filter(name => M.ValueOf(env, name) === undefined)
         if (missing.length > 0)
         {
-            throw new Error(M.MissingPrefix + missing.join(M.ListSeparator))
+            throw new Error(M.MissingPrefix + missing.join(M.Separator))
         }
         try
         {
@@ -105,15 +106,19 @@ export class TenantAdminApprovalMail
         return new ApprovalMailNotifier(sender ?? new SmtpMailSender(this.Settings), this.Recipients, TenantAdminApprovalMail.TitleOf(tenantId))
     }
 
-    /** The one startup line: off, or on with the relay (no user, no password) and the recipient count (no addresses). */
-    public StartupLine(): string
+    /**
+     * The one startup line: off, or on with the relay (no user, no password) and the recipient count (no addresses),
+     * noting when the mails carry no approval link (`linked` false: the console has no host to link to).
+     */
+    public StartupLine(linked: boolean): string
     {
         const M = TenantAdminApprovalMail
         if (this.Settings === undefined || this.Recipients === undefined)
         {
             return M.OffLine
         }
-        return M.OnPrefix + this.Settings.toString() + M.OnInfix + String(this.Recipients.Addresses.length) + M.RecipientsSuffix
+        return M.OnPrefix + this.Settings.toString() + M.Separator + String(this.Recipients.Addresses.length) + M.RecipientsSuffix
+            + (linked ? M.EmptyString : M.NoLinkNote) + M.OnSuffix
     }
 
     private static ValueOf(env: NodeJS.ProcessEnv, name: string): string | undefined

@@ -217,7 +217,10 @@ export class TenantAdminServer
         return new UnconfiguredRolloutClient()
     }
 
-    /** Pure: derives the config from the environment; a missing required variable throws naming it. */
+    /**
+     * Derives the config from the environment, reading the approval email group's secret files (the SMTP password and
+     * the optional CA); a missing or refused setting throws naming it (never a secret).
+     */
     public static ReadConfig(env: NodeJS.ProcessEnv): TenantAdminConfig
     {
         const dataRoot = TenantAdminServer.Required(env, TenantAdminEnv.DataRoot)
@@ -470,6 +473,7 @@ export class TenantAdminServer
             : undefined
         const advertSettings = TenantAdminServer.AdvertSettingsOf(env, cfg, log)
         const registration = await TenantAdminServer.RegistrationOf(await db.Map(R.Registration), advertSettings !== undefined, log)
+        const approvalLinks = TenantAdminServer.ApprovalLinksOf(cfg)
         // No advert sender, no gate: nothing could ever lift a refusal.
         const hostOptions = {
             Plane: plane,
@@ -485,11 +489,11 @@ export class TenantAdminServer
             // or EngineConsoleHost): it carries the approval link base and, with the SMTP group set, the approval email.
             Automation: new AutomationGate(await db.AutomationPolicies(), await db.Approvals(), undefined, {
                 Console: CatalogueConsole.Tenant,
-                Links: TenantAdminServer.ApprovalLinksOf(cfg),
+                Links: approvalLinks,
                 Notifier: cfg.approvalMail.Notifier(tenant.id, this.mailSender),
             }),
         }
-        log(cfg.approvalMail.StartupLine())
+        log(cfg.approvalMail.StartupLine(approvalLinks !== undefined))
         // A connected engine's console also serves "connect this hive" (C3.3), through its hive agent.
         const enrolment = EngineConsoleHost.EnrolmentRoutesOf(env)
         const host = enrolment === undefined ? new TenantConsoleHost(hostOptions) : new EngineConsoleHost(hostOptions, enrolment, EngineConsoleHost.IntentRoutesOf(env))

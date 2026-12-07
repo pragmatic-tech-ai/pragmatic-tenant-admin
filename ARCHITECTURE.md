@@ -76,8 +76,8 @@ accounts the tenant's admin creates there, B1):
 - **The gate** (`TenantConsoleHostOptions.Automation`): `TenantAdminServer` always builds one
   `new AutomationGate(database.AutomationPolicies(), database.Approvals(), undefined, { Console, Links, Notifier })`
   (C1's SQL stores in the console database; the same instance whichever host, `TenantConsoleHost` or
-  `EngineConsoleHost`, serves it; the options are Lane F's, below) and the host passes it to `AppHost` (which asserts the whole table a complete catalogue at construction, so an
-  uncatalogued mutation refuses to boot). It decides every service principal's governed request: run, refuse-and-point
+  `EngineConsoleHost`, serves it; the options are Lane F's, below) and the host passes it to `AppHost` (which asserts
+  the whole table a complete catalogue at construction, so an uncatalogued mutation refuses to boot). It decides every service principal's governed request: run, refuse-and-point
   (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
   (`Pragmatic-Approval: <id>`, once; 409 `approval_conflict` otherwise). Human sessions never reach it.
 - **The endpoint**: C1's `AutomationEndpoint` at `/tenant-api/automation` (`actions`, `policy`, `approvals[/:id]`,
@@ -105,7 +105,7 @@ accounts the tenant's admin creates there, B1):
   `AutomationLinks('https://<console host>')` (`TenantAdminServer.ApprovalLinksOf`, the advert's `consoleUrl`), so the
   202 and every approval view carry `link` = `https://<console host>/?approval=<id>`. The link carries no authority:
   opening it needs the tenant admin's own sign-in, and approving is the existing approve route under that identity.
-  Without a console host (outside a hive) there is no link.
+  Without a console host (outside a hive) there is no link (with email on, the startup line says the mails carry none).
 - **Sign-in keeps it**: the OIDC sign-in admits `ReturnPaths: ['/']` (`TenantConsoleHost.ReturnPaths`, app-host's
   `ReturnPathPolicy`): a signed-out `/?approval=<id>` begins with `return=/?approval=<id>` (the portal's shell sends
   it), the path rides the flow state (never the authorize URL), and the callback lands back there; anything not a plain
@@ -113,7 +113,8 @@ accounts the tenant's admin creates there, B1):
 - **The portal opens it**: `TenantBoot` hands the page query and path to the shell's boot; a tenant admin's deep link
   opens that agent approval's detail (`AgentApprovalsSectionService.OpenApprovalById`,
   `AgentApprovalDetailPageViewModel.ById`); an unknown id goes back to the list with a "not found" notice. Anyone else
-  is ignored (no detail, no call to the automation surface).
+  is ignored (no detail, no call to the automation surface). Either way the consumed `?approval=` is dropped from the
+  address bar (`IPageHistory`), so a reload does not reopen it.
 - **The badge**: the header's "N agent approvals" (tenant admin only; distinct from the platform's "N changes to
   approve") counts `GET /tenant-api/automation/approvals?status=pending`, every 30 s on the poll scheduler while the
   browser page is visible (`PageVisibilityService`), and at once after an approve or refuse; its click brings Agent

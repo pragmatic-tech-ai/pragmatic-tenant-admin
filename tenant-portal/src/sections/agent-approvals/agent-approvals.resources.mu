@@ -100,7 +100,7 @@ resources AgentApprovalsResources {
                 TextBlock [ Text = "You don't have access to agent approvals", Style = @UiLabel, Foreground = @Fg0 ]
             }
 
-            Border [ DockPanel.Dock = Top, Style = @TenantPanel, Visibility = $IsPopulated << ToVisibility ] {
+            Border [ DockPanel.Dock = Top, Style = @TenantPanel, Visibility = $HasApproval << ToVisibility ] {
                 StackPanel [ Orientation = Vertical ] {
                     TextBlock [ Text = "Request", Style = @UiCaption, Foreground = @Fg2 ]
                     TextBlock [ Text = $MethodPathLabel, Style = @Code, Foreground = @Fg0, TextWrapping = Wrap, Margin = (0,0,0,10) ]

@@ -277,7 +277,7 @@ describe('Agent approvals: open by id (the approval deep link)', () =>
     {
         const fx = new Fixture([Fixture.Approval('a1', 'pending')])
         const detail = AgentApprovalDetailPageViewModel.ById(fx.Host.Session, fx.Section, 'a1')
-        assert.deepEqual([detail.ActionLabel, detail.Preview, detail.SubmittedLabel, detail.IsResolved], ['', '', '', false])
+        assert.deepEqual([detail.ActionLabel, detail.Preview, detail.SubmittedLabel, detail.IsResolved, detail.HasApproval], ['', '', '', false, false])
         const raised: string[] = []
         for (const property of ['ActionLabel', 'StatusLabel', 'Preview', 'SubmittedLabel', 'ExpiresLabel'])
         {
@@ -286,6 +286,19 @@ describe('Agent approvals: open by id (the approval deep link)', () =>
         await detail.Refresh()
         assert.deepEqual(raised, ['ActionLabel', 'StatusLabel', 'Preview', 'SubmittedLabel', 'ExpiresLabel'])
         assert.equal(detail.ActionLabel, 'tenant.environment.create')
+        assert.equal(detail.HasApproval, true)
+    })
+
+    it('a detail opened from a row keeps showing its approval while a re-read fails', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending', { preview: '{"name":"dev1"}' })])
+        const list = await fx.List()
+        fx.Api.FailOn.set('Approval', new ApiError(500, 'boom'))
+        list.Rows.Get(0)!.OpenCommand.Execute()
+        await Tick.Settle()
+        const detail = fx.Content as AgentApprovalDetailPageViewModel
+        assert.equal(detail.State, PageState.Error)
+        assert.deepEqual([detail.HasApproval, detail.Preview], [true, '{"name":"dev1"}'])
     })
 
     it('an id that does not exist lands on the list with a not-found notice, not a blank page', async () =>
@@ -448,6 +461,25 @@ describe('Agent approvals: the pending badge (tenant admin only)', () =>
         ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).ConfirmCommand.Execute()
         await Tick.Settle()
         assert.deepEqual([fx.Section.PendingCount, fx.Section.HasPending], [0, false])
+    })
+
+    it('a poll overtaken by a resolve never puts back the older count', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        Badge(fx)
+        const api = fx.Api as unknown as { Approvals: (status?: string) => Promise<AgentApprovalDto[]> }
+        const real = api.Approvals.bind(fx.Api)
+        let release: (value: AgentApprovalDto[]) => void = () => undefined
+        api.Approvals = () => new Promise<AgentApprovalDto[]>(resolve => { release = resolve })
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        api.Approvals = real
+        fx.Api.ApprovalsList[0].status = 'approved'
+        await fx.Section.CountPending()
+        assert.equal(fx.Section.PendingCount, 0)
+        release([Fixture.Approval('a1', 'pending')])
+        await Tick.Settle()
+        assert.equal(fx.Section.PendingCount, 0, 'the slow poll landed late and was dropped')
     })
 
     it('the badge click brings Agent approvals to the front', () =>

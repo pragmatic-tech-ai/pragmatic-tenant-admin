@@ -81,7 +81,8 @@ describe('TenantAdminApprovalMail: the SMTP settings group (optional as a group)
         const mail = TenantAdminApprovalMail.FromEnv({})
         assert.equal(mail.Enabled, false)
         assert.equal(mail.Notifier(MailFixture.TenantId, new RecordingSender()), undefined)
-        assert.equal(mail.StartupLine(), 'approval email: off (no SMTP settings)')
+        assert.equal(mail.StartupLine(true), 'approval email: off (no SMTP settings)')
+        assert.equal(mail.StartupLine(false), 'approval email: off (no SMTP settings)')
         assert.equal(TenantAdminApprovalMail.OffLine, 'approval email: off (no SMTP settings)')
     })
 
@@ -133,14 +134,21 @@ describe('TenantAdminApprovalMail: the SMTP settings group (optional as a group)
 
     it('all set: the startup line says on, names the relay and the recipient count, never the password, user or addresses', () =>
     {
-        const line = TenantAdminApprovalMail.FromEnv(f.All()).StartupLine()
+        const line = TenantAdminApprovalMail.FromEnv(f.All()).StartupLine(true)
         assert.match(line, /^approval email: on \(/)
+        assert.match(line, /recipients\)$/)
+        assert.doesNotMatch(line, /no approval link/)
         assert.match(line, /smtp\.acme\.test:587/)
         assert.match(line, /2 recipients/)
         for (const hidden of [MailFixture.Password, 'mailer', 'ops@acme.test', 'Owner@acme.test'])
         {
             assert.ok(!line.includes(hidden), hidden)
         }
+    })
+
+    it('on without a console host: the line says the mails carry no approval link', () =>
+    {
+        assert.match(TenantAdminApprovalMail.FromEnv(f.All()).StartupLine(false), /, no approval link \(no console host\)\)$/)
     })
 
     it('without a sender given, the notifier sends over SMTP (the shared SmtpMailSender)', () =>

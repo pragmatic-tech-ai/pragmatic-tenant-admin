@@ -144,8 +144,8 @@ export class FakeTenantControlPlane
         submittedAt: '2026-12-06T09:00:00.000Z', expiresAt: '2026-12-13T09:00:00.000Z',
         link: FakeTenantControlPlane.ConsoleLinkPrefix + FakeTenantControlPlane.AgentApprovalId,
     }]
-    // Every call to the automation surface, in order (method, path, parsed body).
-    public readonly AutomationCalls: Array<{ method: string; path: string; body: unknown }> = []
+    // Every call to the automation surface, in order (method, path, query as `?...` or '', parsed body).
+    public readonly AutomationCalls: Array<{ method: string; path: string; query: string; body: unknown }> = []
     // True: the session is an environment admin's (no tenant role admin): the automation surface answers 403.
     public EnvironmentAdmin = false
 
@@ -576,7 +576,7 @@ export class FakeTenantControlPlane
         const path = url.pathname
         const raw = method === F.MethodGet ? F.Empty : await F.ReadBody(req)
         const body: unknown = raw === F.Empty ? undefined : JSON.parse(raw)
-        this.AutomationCalls.push({ method, path, body })
+        this.AutomationCalls.push({ method, path, query: url.search, body })
         if (this.EnvironmentAdmin)
         {
             F.Json(res, 403, { error: F.ForbiddenMessage })

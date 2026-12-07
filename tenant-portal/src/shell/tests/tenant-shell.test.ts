@@ -16,6 +16,7 @@ import { TenantLiveUpdateBridge } from '../tenant-live-update-bridge.js'
 import { TenantNameConfirmDialogViewModel } from '../tenant-name-confirm-dialog-view-model.js'
 import { ShownPage, type IShownPage } from '../shown-page.js'
 import { TenantApplications } from '../tenant-boot.js'
+import type { IPageHistory } from '../page-history.js'
 import { TenantNavigationService } from '../tenant-navigation-service.js'
 import { PageState, TenantPageViewModel } from '../tenant-page-view-model.js'
 import { TenantSectionService } from '../tenant-section-service.js'
@@ -31,6 +32,17 @@ class NoSockets implements IWebSocketFactory
     public Open(): IWebSocketLike
     {
         throw new Error('no sockets in this test')
+    }
+}
+
+// Records each address the boot replaces the page's with.
+class RecordingHistory implements IPageHistory
+{
+    public readonly Paths: string[] = []
+
+    public ReplacePath(path: string): void
+    {
+        this.Paths.push(path)
     }
 }
 
@@ -557,20 +569,35 @@ describe('TenantApplications', () =>
         section.dispose()
     })
 
-    it('a deep link is ignored for anyone but a tenant admin: no detail, no badge, no automation call', async () =>
+    it('a deep link is ignored for anyone but a tenant admin: StartShell opens no detail, starts no badge, calls no automation', async () =>
     {
         const api = new FakeTenantApi()
-        const provider = new ServiceProvider()
+        api.ApprovalsList = [{ id: 'apr-1', status: 'pending', action: 'tenant.environment.create', method: 'POST', path: '/tenant-api/environments', preview: '{}', submittedAt: '2026-12-06T09:00:00.000Z', expiresAt: '2026-12-13T09:00:00.000Z' }]
         const host = new TenantTestHost(api)
-        host.Session.Initialize(api.AsClient(), TenantTestHost.SessionFor(TenantTestHost.Email, []), host.Reloader)
-        provider.registerInstance(TenantSessionService.Key, host.Session)
+        const rail = new TestRail(host.Provider)
         const section = new AgentApprovalsSectionService(host.Provider)
         host.Provider.registerInstance(AgentApprovalsSectionService.Key, section)
-        TenantApplications.OpenDeepLink(host.Provider, host.Session, DeepLink.Of('?approval=apr-1'))
+        rail.Add(AgentApprovalsSectionService.Key)
+        TenantApplications.StartShell(host.Provider, api.AsClient(), TenantTestHost.SessionFor(TenantTestHost.Email, []), TenantTestHost.Profile(TenantTestHost.AllCapabilities), host.Reloader, DeepLink.Of('?approval=apr-1'))
         await Tick.Settle()
+        assert.equal(host.Session.IsTenantAdmin, false)
         assert.equal(section.Current, undefined)
         assert.equal(section.HasPending, false)
         assert.equal(api.Calls.filter(c => c[0] === 'Approval' || c[0] === 'Approvals').length, 0)
+        section.dispose()
+    })
+
+    it('a consumed deep link is dropped from the address bar (the page path stays); a boot without one leaves it alone', async () =>
+    {
+        const api = new FakeTenantApi()
+        const history = new RecordingHistory()
+        const apps = new TenantApplications(api.AsClient(), new RecordingPage(), '/', history)
+        const app = await apps.LoadShell()
+        apps.StartShell(app, TenantTestHost.SessionFor(TenantTestHost.Email, []), api.AsClient(), DeepLink.Of('?approval=apr-1'))
+        assert.deepEqual(history.Paths, ['/'])
+        apps.StartShell(app, TenantTestHost.SessionFor(TenantTestHost.Email, []), api.AsClient(), undefined)
+        assert.deepEqual(history.Paths, ['/'], 'no deep link: no replace')
+        app.Services.get(AgentApprovalsSectionService.Key)?.dispose()
     })
 
     it("shows the boot's reason on the sign-in page, which offers the identity provider only", () =>
