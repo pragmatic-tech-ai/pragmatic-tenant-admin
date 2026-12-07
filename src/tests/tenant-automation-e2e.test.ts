@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
+import { createServer, type AddressInfo } from 'node:net'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AuditEntry } from '@pragmatic-tech-ai/pragmatic-app-host'
@@ -468,6 +469,16 @@ class MailSettings
         }
     }
 
+    /** A loopback port nothing listens on (bound, then closed). */
+    public static async ClosedPort(): Promise<number>
+    {
+        const server = createServer()
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+        const port = (server.address() as AddressInfo).port
+        await new Promise<void>(resolve => server.close(() => resolve()))
+        return port
+    }
+
     /** Waits until `done` holds (or the settle window ends). */
     public static async Until(done: () => boolean, ms: number = MailSettings.SettleMs): Promise<void>
     {
@@ -537,5 +548,58 @@ describe('tenant console approval link and approval email (Lane F2)', () =>
         assert.equal((await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: 'dev11', template: 'dev-blank', type: 'development' })).status, 202)
         await MailSettings.Until(() => sink.Sent.length > 0, MailSettings.QuietMs)
         assert.equal(sink.Sent.length, 0)
+    })
+
+    it('the mail round trip: exactly one mail to the configured recipients, "Approval needed: <action>", the link, and nothing of the request', async () =>
+    {
+        const sink = new MailSink()
+        c = await Console.Start(ConsoleCompositionFixture.Tenant(), root => MailSettings.Env(root), sink)
+        const sentinel = 'dev-sentinel-7f3a'
+        const queued = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: sentinel, template: 'dev-blank', type: 'development' })
+        assert.equal(queued.status, 202)
+        const approval = queued.body.approval as { id: string; link: string }
+        await MailSettings.Until(() => sink.Sent.length > 0)
+        await MailSettings.Until(() => sink.Sent.length > 1, MailSettings.QuietMs)
+        assert.equal(sink.Sent.length, 1)
+        const mail = sink.Sent[0]
+        assert.deepEqual(mail.To, MailSettings.Recipients)
+        assert.equal(mail.Subject, 'Approval needed: tenant.environment.create')
+        assert.ok(mail.Text.includes('Open: ' + MailSettings.LinkBase + approval.id), mail.Text)
+        assert.equal(approval.link, MailSettings.LinkBase + approval.id)
+        assert.match(mail.Text, /Pragmatic tenant console \(acme\)/)
+        assert.match(mail.Text, /coordinator/, 'the agent')
+        for (const absent of [sentinel, 'dev-blank', 'development', 'preview', 'POST', '/api/', K.EnvironmentsPath, MailSettings.Password])
+        {
+            assert.ok(!mail.Text.includes(absent) && !mail.Subject.includes(absent), 'the mail carries no ' + absent)
+        }
+    })
+
+    it('SMTP configured but unreachable: the 202 is still prompt; one log line names the failure, never the password', async () =>
+    {
+        const closed = await MailSettings.ClosedPort()
+        const logged: string[] = []
+        const original = console.error
+        console.error = (...items: unknown[]): void => { logged.push(items.map(i => i instanceof Error ? i.name + ': ' + i.message : String(i)).join(' ')) }
+        try
+        {
+            c = await Console.Start(ConsoleCompositionFixture.Tenant(), root => MailSettings.Env(root, closed))
+            const started = Date.now()
+            const queued = await c.Send('POST', K.EnvironmentsPath, await c.Bearer(), { name: 'dev12', template: 'dev-blank', type: 'development' })
+            const elapsed = Date.now() - started
+            assert.equal(queued.status, 202)
+            assert.ok(elapsed < 1000, 'the 202 came in ' + String(elapsed) + ' ms')
+            await MailSettings.Until(() => logged.some(line => line.includes('ApprovalNotifyError')), 15000)
+            const failures = logged.filter(line => line.includes('ApprovalNotifyError'))
+            assert.equal(failures.length, 1, logged.join(' | '))
+            assert.ok(failures[0].includes(Console.ApprovalOf(queued).id), 'it names the approval')
+            for (const line of logged)
+            {
+                assert.ok(!line.includes(MailSettings.Password), 'no password in: ' + line)
+            }
+        }
+        finally
+        {
+            console.error = original
+        }
     })
 })
