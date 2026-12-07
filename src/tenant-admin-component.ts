@@ -20,7 +20,7 @@ export class TenantAdminComponent
 {
     public static readonly Name = 'pragmatic-tenant-admin'
     /** The descriptor version: this application's package version (the release test pins it to package.json). */
-    public static readonly Version = '0.1.24'
+    public static readonly Version = '0.1.25'
 
     /** The declaration: the descriptor, and the variable the start step overlays each configured setting onto. */
     public static readonly Declaration: ComponentDeclaration = {
@@ -35,6 +35,20 @@ export class TenantAdminComponent
                     { name: 'healthProbeMs', type: SettingType.Integer, source: 'PRAGMATIC_TENANT_ADMIN_HEALTH_PROBE_MS', default: 30000, description: 'Interval of environment health probes, in milliseconds.' },
                     { name: 'healthProbeTimeoutMs', type: SettingType.Integer, source: 'PRAGMATIC_TENANT_ADMIN_HEALTH_PROBE_TIMEOUT_MS', default: 60000, description: 'Timeout of one environment health probe, in milliseconds.' },
                     { name: 'desktopRealmSignIn', type: SettingType.Boolean, source: 'PRAGMATIC_TENANT_ADMIN_DESKTOP_REALM_SIGN_IN', description: 'Whether /desktop/console names the tenant realm for desktop apps to sign in at (unset is on; off withholds only that, realm access tokens stay desktop bearers).' },
+                ],
+            },
+            {
+                name: 'approvalEmail',
+                description: 'Email the tenant\'s approvers when an agent queues an approval (best effort; the portal badge and Agent approvals page stay the signal). Set every setting but the CA, or none: a partial group refuses the start.',
+                settings: [
+                    { name: 'smtpHost', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_HOST', description: 'Host of the SMTP relay.' },
+                    { name: 'smtpPort', type: SettingType.Integer, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_PORT', minimum: 1, maximum: 65535, description: 'Port of the SMTP relay (465 with implicit TLS, 587 with STARTTLS).' },
+                    { name: 'smtpTls', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_TLS', description: 'How the connection is secured: implicit or starttls (plaintext SMTP is not offered).' },
+                    { name: 'smtpUser', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_USER', description: 'The SMTP AUTH user.' },
+                    { name: 'smtpPassword', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_PASSWORD_FILE', secret: true, description: 'The SMTP AUTH password (a secret; the console reads it from a file and never logs it).' },
+                    { name: 'smtpFrom', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_FROM', description: 'The from address: noreply@example.com or Name <noreply@example.com>.' },
+                    { name: 'smtpCa', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_SMTP_CA_FILE', secret: true, description: 'Optional PEM of the CA that signs a private relay\'s certificate (held as a secret so it reaches the console as a file; the system roots stay trusted).' },
+                    { name: 'notifyTo', type: SettingType.String, source: 'PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO', description: 'The addresses approval email goes to, comma or whitespace separated (an explicit list, never derived from roles).' },
                 ],
             },
         ],

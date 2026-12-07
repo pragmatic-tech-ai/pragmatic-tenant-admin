@@ -73,11 +73,12 @@ accounts the tenant's admin creates there, B1):
   derivation nor its fail-open to owner (a tenant with no recorded owner) gives it a role (2026-11-25 design Q14). A
   person's session carrying the service mark is refused, and a request presenting a service token that is refused gets
   no session at all (never the cookie beside it).
-- **The gate** (`TenantConsoleHostOptions.Automation`): `TenantAdminServer` always builds
-  `new AutomationGate(database.AutomationPolicies(), database.Approvals())` (C1's SQL stores in the console database)
-  and the host passes it to `AppHost` (which asserts the whole table a complete catalogue at construction, so an
-  uncatalogued mutation refuses to boot). It decides every service principal's governed request: run, refuse-and-point
-  (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
+- **The gate** (`TenantConsoleHostOptions.Automation`): `TenantAdminServer` always builds one
+  `new AutomationGate(database.AutomationPolicies(), database.Approvals(), undefined, { Console, Links, Notifier })`
+  (C1's SQL stores in the console database; the same instance whichever host, `TenantConsoleHost` or
+  `EngineConsoleHost`, serves it; the options are Lane F's, below) and the host passes it to `AppHost` (which asserts
+  the whole table a complete catalogue at construction, so an uncatalogued mutation refuses to boot). It decides every
+  service principal's governed request: run, refuse-and-point (403 `automation_forbidden`, `reason` `ceiling` | `setting` | `disabled`), queue (202 with an approval) or redeem
   (`Pragmatic-Approval: <id>`, once; 409 `approval_conflict` otherwise). Human sessions never reach it.
 - **The endpoint**: C1's `AutomationEndpoint` at `/tenant-api/automation` (`actions`, `policy`, `approvals[/:id]`,
   `approvals/:id/approve|refuse`), console `tenant`, resolver the tenant role `admin`. Its mutations
@@ -97,4 +98,48 @@ accounts the tenant's admin creates there, B1):
   the queue with approve / refuse rows, a read-only detail, the one page that polls) and **Automation**
   (`tenant-portal/src/sections/automation/`, the kill switch persisted at once, settings <= ceiling, per-agent
   overrides, lifetimes). The existing **Approvals** section stays the platform's intents for this hive.
-- Not here: notifications and owner-bound chat approval (Lane F).
+
+## Approval email, approval link and badge (agentic identities, Lane F2)
+
+- **The link**: with a console host (`PRAGMATIC_TENANT_ADMIN_CONSOLE_HOST`) the gate gets
+  `AutomationLinks('https://<console host>')` (`TenantAdminServer.ApprovalLinksOf`, the advert's `consoleUrl`), so the
+  202 and every approval view carry `link` = `https://<console host>/?approval=<id>`. The link carries no authority:
+  opening it needs the tenant admin's own sign-in, and approving is the existing approve route under that identity.
+  Without a console host (outside a hive) there is no link (with email on, the startup line says the mails carry none).
+- **Sign-in keeps it**: the OIDC sign-in admits `ReturnPaths: ['/']` (`TenantConsoleHost.ReturnPaths`, app-host's
+  `ReturnPathPolicy`): a signed-out `/?approval=<id>` begins with `return=/?approval=<id>` (the portal's shell sends
+  it), the path rides the flow state (never the authorize URL), and the callback lands back there; anything not a plain
+  own-origin path lands on `/`.
+- **The portal opens it**: `TenantBoot` hands the page query and path to the shell's boot; a tenant admin's deep link
+  opens that agent approval's detail (`AgentApprovalsSectionService.OpenApprovalById`,
+  `AgentApprovalDetailPageViewModel.ById`); an unknown id goes back to the list with a "not found" notice. Anyone else
+  is ignored (no detail, no call to the automation surface). Either way the consumed `?approval=` is dropped from the
+  address bar (`IPageHistory`), so a reload does not reopen it.
+- **The badge**: the header's "N agent approvals" (tenant admin only; distinct from the platform's "N changes to
+  approve") counts `GET /tenant-api/automation/approvals?status=pending`, every 30 s on the poll scheduler while the
+  browser page is visible (`PageVisibilityService`), and at once after an approve or refuse; its click brings Agent
+  approvals forward.
+- **Email** (`src/tenant-admin-approval-mail.ts`, `TenantAdminApprovalMail`, read by `ReadConfig`): the descriptor's
+  `approvalEmail` option, optional as a group:
+
+  | Setting | Variable | Meaning |
+  |---|---|---|
+  | `smtpHost` | `PRAGMATIC_TENANT_ADMIN_SMTP_HOST` | the SMTP relay's host |
+  | `smtpPort` | `PRAGMATIC_TENANT_ADMIN_SMTP_PORT` | its port (1-65535) |
+  | `smtpTls` | `PRAGMATIC_TENANT_ADMIN_SMTP_TLS` | `implicit` or `starttls` (no plaintext) |
+  | `smtpUser` | `PRAGMATIC_TENANT_ADMIN_SMTP_USER` | the AUTH user |
+  | `smtpPassword` (secret) | `PRAGMATIC_TENANT_ADMIN_SMTP_PASSWORD_FILE` | the AUTH password, written to a file by the start step |
+  | `smtpFrom` | `PRAGMATIC_TENANT_ADMIN_SMTP_FROM` | the from address |
+  | `smtpCa` (secret, optional) | `PRAGMATIC_TENANT_ADMIN_SMTP_CA_FILE` | PEM of a private relay's CA (held as a secret so it arrives as a file) |
+  | `notifyTo` | `PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO` | the recipients: an explicit list, comma or whitespace separated, never derived from roles |
+
+  None set: approval email is off and the console logs `approval email: off (no SMTP settings)` once; the badge and the
+  Agent approvals page are the signal. Some but not all (the CA aside): the start is refused naming the missing
+  settings (a self-applied configuration is put back). All set: pragmatic-mail's `SmtpSettings` and `RecipientList`
+  (their refusals are start errors; none carries the password) and an `ApprovalMailNotifier` titled
+  `Pragmatic tenant console (<tenant id>)` over `SmtpMailSender`. A new approval mails the recipients
+  `Approval needed: <action>` with the agent, the times and the link, never the preview, method, path or body; an
+  identical re-send mails nothing.
+- **Email is best effort**: app-host sends after the 202 is written, never on its path; a failed send (an unreachable
+  or refusing relay) is one `ApprovalNotifyError` line through the console's problem log (no password, no recipients),
+  with no retry or outbox. The badge and the page stay the durable signal.

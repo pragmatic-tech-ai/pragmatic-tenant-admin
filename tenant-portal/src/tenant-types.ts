@@ -609,4 +609,6 @@ export type AgentApprovalDto = {
     resolvedAt?: string
     reason?: string
     ticketExpiresAt?: string
+    // The console link that opens this approval (`https://<console host>/?approval=<id>`), when the console has one.
+    link?: string
 }

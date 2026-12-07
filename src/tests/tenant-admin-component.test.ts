@@ -10,7 +10,7 @@ class TenantAdminComponentFixture
 {
     public static readonly Here = dirname(fileURLToPath(import.meta.url))
     public static readonly Golden = join(TenantAdminComponentFixture.Here, 'fixtures', 'pragmatic-tenant-admin.component.json')
-    public static readonly Digest = 'sha256:17dc339a1d19b646e32252de8a7c9aa66d01d2a0ffda8dbd6da27304b177a113'
+    public static readonly Digest = 'sha256:f256a876ebb41aa1a6de6736fa159fd675f33e0dedf31c63bdddcdab5ce6ca3c'
     public static readonly Readers = [
         join(TenantAdminComponentFixture.Here, '..', 'tenant-plane', 'tenant-admin-env.ts'),
         join(TenantAdminComponentFixture.Here, '..', 'configuration', 'console-configuration.ts'),
@@ -49,23 +49,37 @@ describe('TenantAdminComponent', () =>
         ComponentSources.AssertCovers(TenantAdminComponent.Descriptor(), TenantAdminComponentFixture.Readers, TenantAdminComponentFixture.Undeclared)
     })
 
-    it('requires no setting and holds no secret: the deployment injects the rest, so a configuration names one only to change it', () =>
+    it('requires no setting; its only secrets are the tenant\'s own SMTP password and relay CA (the database URL and fingerprint key stay platform-owned)', () =>
     {
         const settings = TenantAdminComponent.Descriptor().Options.flatMap(o => o.Settings)
         assert.deepEqual(settings.filter(s => s.Required).map(s => s.Name), [])
-        assert.deepEqual(settings.filter(s => s.Secret).map(s => s.Name), [], 'the database URL and the fingerprint key are platform-owned, not tenant secret settings')
+        assert.deepEqual(settings.filter(s => s.Secret).map(s => s.Name), ['smtpPassword', 'smtpCa'])
     })
 
     it('declares only what a tenant may tune: none of its own wiring (listener, host, origins, proxy, portal, TLS), so it cannot lock itself out', () =>
     {
         const descriptor = TenantAdminComponent.Descriptor()
-        assert.deepEqual(descriptor.Options.map(o => o.Name), ['core'])
+        assert.deepEqual(descriptor.Options.map(o => o.Name), ['core', 'approvalEmail'])
         assert.deepEqual(descriptor.Options[0].Settings.map(s => s.Name), ['secretTtlHours', 'healthProbeMs', 'healthProbeTimeoutMs', 'desktopRealmSignIn'])
         const declared = ComponentSources.Declared(descriptor)
         for (const [reason, variables] of Object.entries(TenantAdminComponentFixture.PlatformOwned))
         {
             assert.deepEqual(variables.filter(v => declared.includes(v)), [], reason)
         }
+    })
+
+    it('declares the approval email group, every setting optional (the group is all or nothing at start), in the console\'s prefix', () =>
+    {
+        const option = TenantAdminComponent.Descriptor().Options.find(o => o.Name === 'approvalEmail')
+        assert.ok(option !== undefined)
+        assert.deepEqual(option.Settings.map(s => s.Name), ['smtpHost', 'smtpPort', 'smtpTls', 'smtpUser', 'smtpPassword', 'smtpFrom', 'smtpCa', 'notifyTo'])
+        assert.deepEqual(option.Settings.filter(s => s.Required || s.Default !== undefined).map(s => s.Name), [])
+        assert.deepEqual(ComponentSources.Declared(TenantAdminComponent.Descriptor()).filter(v => v.includes('_SMTP_') || v.includes('_APPROVAL_')), [
+            'PRAGMATIC_TENANT_ADMIN_SMTP_HOST', 'PRAGMATIC_TENANT_ADMIN_SMTP_PORT', 'PRAGMATIC_TENANT_ADMIN_SMTP_TLS', 'PRAGMATIC_TENANT_ADMIN_SMTP_USER',
+            'PRAGMATIC_TENANT_ADMIN_SMTP_PASSWORD_FILE', 'PRAGMATIC_TENANT_ADMIN_SMTP_FROM', 'PRAGMATIC_TENANT_ADMIN_SMTP_CA_FILE', 'PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO',
+        ])
+        const port = option.Settings.find(s => s.Name === 'smtpPort')
+        assert.deepEqual([port?.Minimum, port?.Maximum], [1, 65535])
     })
 
     it('is named for its release image', () =>

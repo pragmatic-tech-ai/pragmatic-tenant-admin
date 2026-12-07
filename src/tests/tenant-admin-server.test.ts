@@ -12,6 +12,7 @@ import { ConsoleIntentLink } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
 import { InjectedIdpService } from '../injected-idp-service.js'
 import { UnconfiguredIdpService } from '../unconfigured-idp-service.js'
 import { TenantAdminServer, type TenantAdminComposition } from '../tenant-admin-server.js'
+import { TenantAdminApprovalMail } from '../tenant-admin-approval-mail.js'
 import { SeededTenantDirectory } from '../tenant-api/seeded-tenant-directory.js'
 import { TenantApiEndpoint, RolloutUnavailableError, type IRolloutClient, EnvironmentPlacement, HiveOrchestratorFactory, type HiveRecord, type TenantRecord, TenantSessionClaims, TenantSessions, type TenantSession, MemoryRecordMap, RecordSlot, TenantPlaneComposer, TenantAdminEnv, ConsoleAdvertSender, ConsoleEmailDomainStore, AdvertOutcome, AdvertTrigger, ConsoleRegistration, AuditRegistry, TenantGraphAccess, DesktopRelay, DomainApprovalState, DomainVerificationRecord, DomainVerificationUnavailableError } from '../tenant-plane/index.js'
 import { UnconfiguredRolloutClient } from '../tenant-api/unconfigured-rollout-client.js'
@@ -937,8 +938,9 @@ describe('TenantAdminServer console advert', () =>
         assert.deepEqual(composition.emailDomains.Domains, [Names.EmailDomain])
         assert.equal(await ConsoleDb.IsEmpty(db, TenantAdminRegistry.EmailDomains), true)
         assert.equal(composition.advert, undefined, 'no advert outside a configured console')
-        assert.equal(lines.length, 2, 'the advert-off line and the gate-off line')
+        assert.equal(lines.length, 3, 'the advert-off line, the gate-off line and the approval-email line')
         assert.equal(lines[1], TenantAdminServer.RegistrationGateOffLine)
+        assert.equal(lines[2], TenantAdminApprovalMail.OffLine)
     })
 
     it('a console outside a pod answers 503 on the graph routes and audits to its database (a pre-A5 registry imported at start)', async () =>
@@ -1023,7 +1025,7 @@ describe('TenantAdminServer console advert', () =>
         const composition = await server.Compose(env, undefined, line => lines.push(line), db)
         assert.ok(composition.advert !== undefined)
         assert.equal(composition.registration.IsRefused, true)
-        assert.deepEqual(lines.filter(l => !l.startsWith(Names.ImportLinePrefix)), [])
+        assert.deepEqual(lines.filter(l => !l.startsWith(Names.ImportLinePrefix)), [TenantAdminApprovalMail.OffLine], 'only the approval-email line')
         await composition.host.Listen(0, Names.DefaultBind)
         try
         {
@@ -1059,7 +1061,7 @@ describe('TenantAdminServer console advert', () =>
             assert.equal(composition.advert, undefined)
             assert.equal(composition.registration.IsRefused, false)
             assert.deepEqual(lines.filter(l => l === TenantAdminServer.RegistrationGateOffLine), [TenantAdminServer.RegistrationGateOffLine])
-            assert.equal(lines.filter(l => !l.startsWith(Names.ImportLinePrefix)).length, 2, 'the advert-off line and the gate-off line')
+            assert.equal(lines.filter(l => !l.startsWith(Names.ImportLinePrefix)).length, 3, 'the advert-off line, the gate-off line and the approval-email line')
             await composition.host.Listen(0, Names.DefaultBind)
             try
             {

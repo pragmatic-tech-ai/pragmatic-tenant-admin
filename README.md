@@ -22,6 +22,13 @@ source and description. At start the mounted `pragmatic-config-pragmatic-tenant-
 (`ComponentStartConfiguration`); one it cannot start with exits 78, after putting back what the console ran before when
 it was the console's own apply (`src/configuration/console-start-fallback.ts`).
 
+Approval email (agentic identities, Lane F) is the descriptor's optional `approvalEmail` group
+(`PRAGMATIC_TENANT_ADMIN_SMTP_HOST` / `_PORT` / `_TLS` / `_USER` / `_PASSWORD_FILE` / `_FROM`, optional `_SMTP_CA_FILE`,
+and the recipients `PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO`): none set is off, a partial group refuses the start, and
+email is best effort (the portal's "N agent approvals" badge and Agent approvals page stay the signal). Each approval
+carries the link `https://<console host>/?approval=<id>`, which survives sign-in and opens that approval for a tenant
+admin. See ARCHITECTURE.md, "Approval email, approval link and badge".
+
 The console configures every hive component it finds by label (`src/configuration/`): descriptors from the mounted set
 of the release it runs (`PRAGMATIC_TENANT_ADMIN_DESCRIPTORS_DIR`, default `/etc/pragmatic/descriptors`) and, with release
 keys mounted (`PRAGMATIC_TENANT_ADMIN_RELEASE_KEYS_DIR`), from the adopted releases `PRAGMATIC_TENANT_ADMIN_RELEASES` in

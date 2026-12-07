@@ -47,4 +47,21 @@ export class TenantAdminEnv
     public static readonly FingerprintKeyFile = 'PRAGMATIC_TENANT_ADMIN_FINGERPRINT_KEY_FILE'
     /** The console's own Deployment (in pragmatic-system), so a start its own configuration refuses can put back what ran before. */
     public static readonly Deployment = 'PRAGMATIC_TENANT_ADMIN_DEPLOYMENT'
+    // The approval email group (agentic identities Lane F): tenant-configured, optional as a group (TenantAdminApprovalMail).
+    /** The SMTP relay's host. */
+    public static readonly SmtpHost = 'PRAGMATIC_TENANT_ADMIN_SMTP_HOST'
+    /** The SMTP relay's port. */
+    public static readonly SmtpPort = 'PRAGMATIC_TENANT_ADMIN_SMTP_PORT'
+    /** `implicit` (TLS from the first byte) or `starttls`; plaintext is not offered. */
+    public static readonly SmtpTls = 'PRAGMATIC_TENANT_ADMIN_SMTP_TLS'
+    /** The SMTP AUTH user. */
+    public static readonly SmtpUser = 'PRAGMATIC_TENANT_ADMIN_SMTP_USER'
+    /** Path of the secret file holding the SMTP password (never an inline value). */
+    public static readonly SmtpPasswordFile = 'PRAGMATIC_TENANT_ADMIN_SMTP_PASSWORD_FILE'
+    /** The from address (`noreply@x` or `Name <noreply@x>`). */
+    public static readonly SmtpFrom = 'PRAGMATIC_TENANT_ADMIN_SMTP_FROM'
+    /** Optional path of a PEM file of the CA that signs a private relay's certificate. */
+    public static readonly SmtpCaFile = 'PRAGMATIC_TENANT_ADMIN_SMTP_CA_FILE'
+    /** The approval email recipients: an explicit address list, comma or whitespace separated. */
+    public static readonly ApprovalNotifyTo = 'PRAGMATIC_TENANT_ADMIN_APPROVAL_NOTIFY_TO'
 }

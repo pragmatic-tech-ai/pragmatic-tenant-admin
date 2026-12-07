@@ -138,6 +138,11 @@ export class TenantConsoleHost implements IPrincipalConnections
     public static readonly BeginPath = '/tenant-auth/oidc/begin'
     public static readonly CallbackPath = '/tenant-auth/oidc/callback'
     public static readonly SessionPath = '/tenant-auth/session'
+    /**
+     * Where a sign-in may return to: any plain path of the portal (app-host's ReturnPathPolicy), so an approval link
+     * (`/?approval=<id>`) survives the sign-in round trip. The path rides the flow state, never the authorize URL.
+     */
+    public static readonly ReturnPaths: readonly string[] = ['/']
     public static readonly LogoutPath = '/tenant-auth/logout'
     public static readonly TicketPath = '/tenant-api/ws-ticket'
     public static readonly EventsPath = '/tenant-api/events'
@@ -299,6 +304,7 @@ export class TenantConsoleHost implements IPrincipalConnections
             CallbackPath: C.CallbackPath,
             Policy: TenantSessions.ConsolePolicy,
             SessionPaths: { Session: C.SessionPath, Logout: C.LogoutPath },
+            ReturnPaths: C.ReturnPaths,
         }))
         new WsTicketEndpoint(plane.sessions.Tickets).Register(table, C.TicketPath, { ActionId: C.ActionWsTicket, Ceiling: AutomationCeiling.Autonomous })
         plane.api.Register(table)

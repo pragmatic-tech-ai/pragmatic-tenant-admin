@@ -58,6 +58,16 @@ class TenantText
     public static readonly Approve = 'Approve'
     public static readonly Refuse = 'Refuse'
     public static readonly RefuseReasonPlaceholder = 'e.g. not during the release freeze'
+    // The approval deep link and the pending badge (Lane F2).
+    public static readonly ApprovalLinkPath = '/?approval=' + FakeTenantControlPlane.AgentApprovalId
+    public static readonly UnknownApprovalLinkPath = '/?approval=no-such-approval'
+    public static readonly PreviewCaption = 'Preview (secrets redacted)'
+    public static readonly PreviewText = '{"name":"dev1","template":"dev-blank","type":"development"}'
+    public static readonly OneAgentApproval = '1 agent approval'
+    public static readonly AgentApprovalBadgeWord = 'agent approval'
+    public static readonly NotFoundNotice = 'That agent request was not found. It may have been removed, or the link is incomplete.'
+    public static readonly PendingQuery = '?status=pending'
+    public static readonly NoQuery = ''
     public static readonly RefuseReason = 'not during the freeze'
     public static readonly ApprovedStatus = 'approved'
     public static readonly TurnOff = 'Turn off'
@@ -68,6 +78,7 @@ class TenantText
     public static readonly NoneValue = 'none'
     public static readonly StarPrincipal = '*'
     public static readonly Post = 'POST'
+    public static readonly Get = 'GET'
     public static readonly Put = 'PUT'
     public static readonly PathSeparator = '/'
     // Text a template shows only when a binding or a label formatter failed.
@@ -412,6 +423,68 @@ test.describe('tenant admin portal', () =>
         await expect(TenantSteps.Visible(page, TenantText.TurnOff)).toBeVisible()
         expect(fake.AutomationCalls.filter(c => c.method === TenantText.Put).length).toBe(2)
         await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('an approval link while signed out begins the sign-in with return=/?approval=<id>', async ({ page }) =>
+    {
+        fake.Authenticated = false
+        await page.goto(base + TenantText.ApprovalLinkPath)
+        await expect(page.getByText(FakeTenantControlPlane.IdpPageText)).toBeVisible()
+        expect(fake.BeginLoginReturns).toEqual([TenantText.ApprovalLinkPath])
+    })
+
+    test('a plain visit while signed out begins the sign-in with no return', async ({ page }) =>
+    {
+        fake.Authenticated = false
+        await page.goto(base)
+        await expect(page.getByText(FakeTenantControlPlane.IdpPageText)).toBeVisible()
+        expect(fake.BeginLoginReturns).toEqual([null])
+    })
+
+    test('an approval link opens the detail of that agent request for a tenant admin', async ({ page }) =>
+    {
+        await page.goto(base + TenantText.ApprovalLinkPath)
+        await expect(TenantSteps.Visible(page, TenantText.PreviewCaption)).toBeVisible()
+        await expect(TenantSteps.Visible(page, TenantText.PreviewText)).toBeVisible()
+        expect(fake.AutomationCalls.some(c => c.method === TenantText.Get && c.path === FakeTenantControlPlane.AgentApprovalsPath + TenantText.PathSeparator + FakeTenantControlPlane.AgentApprovalId)).toBe(true)
+        expect(new URL(page.url()).search).toBe(TenantText.NoQuery)
+        await TenantSteps.Click(page, TenantText.Back)
+        await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('an approval link to an unknown id lands on the agent approvals list saying it was not found', async ({ page }) =>
+    {
+        await page.goto(base + TenantText.UnknownApprovalLinkPath)
+        await expect(TenantSteps.Visible(page, TenantText.NotFoundNotice)).toBeVisible()
+        await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
+        await expect(TenantSteps.Visible(page, FakeTenantControlPlane.AgentApprovalAction)).toBeVisible()
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('the header badge counts the pending agent approvals, opens them, and clears after approve', async ({ page }) =>
+    {
+        await TenantSteps.Boot(page, base)
+        await expect(TenantSteps.Visible(page, TenantText.OneAgentApproval)).toBeVisible()
+        expect(fake.AutomationCalls.some(c => c.method === TenantText.Get && c.path === FakeTenantControlPlane.AgentApprovalsPath && c.query === TenantText.PendingQuery)).toBe(true)
+        await TenantSteps.Click(page, TenantText.OneAgentApproval)
+        await expect(TenantSteps.Visible(page, TenantText.AgentApprovalsSubtitle)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.Approve)
+        await expect(TenantSteps.Visible(page, TenantText.Cancel)).toBeVisible()
+        await TenantSteps.ClickLowest(page, TenantText.Approve)
+        await expect(TenantSteps.Visible(page, TenantText.ApprovedStatus)).toBeVisible()
+        await expect(TenantSteps.Text(page, TenantText.OneAgentApproval).filter({ visible: true })).toHaveCount(0)
+        await TenantSteps.ExpectNoBrokenText(page)
+    })
+
+    test('an environment admin given an approval link gets no detail, no badge and no automation call', async ({ page }) =>
+    {
+        fake.EnvironmentAdmin = true
+        await page.goto(base + TenantText.ApprovalLinkPath)
+        await expect(TenantSteps.Visible(page, TenantText.OverviewSubtitle)).toBeVisible()
+        await expect(page.getByText(TenantText.AgentApprovalBadgeWord).filter({ visible: true })).toHaveCount(0)
+        await expect(TenantSteps.Text(page, TenantText.PreviewCaption).filter({ visible: true })).toHaveCount(0)
+        expect(fake.AutomationCalls).toEqual([])
     })
 
     test('an environment admin sees neither Agent approvals nor Automation, and never calls the automation surface', async ({ page }) =>

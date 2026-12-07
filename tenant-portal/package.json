@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@pragmatic-tech-ai/mural": "^0.69.0",
-    "@pragmatic-tech-ai/pragmatic-app-shell": "^0.38.0",
+    "@pragmatic-tech-ai/pragmatic-app-shell": "^0.39.1",
     "@pragmatic-tech-ai/todl-runtime": "^0.7.1"
   },
   "overrides": {

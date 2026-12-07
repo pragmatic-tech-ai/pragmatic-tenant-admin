@@ -11,7 +11,9 @@ import { ConsoleOwnerResetFollower } from './console-owner-reset-follower.js'
 import type { SeededTenantDirectory } from './tenant-api/seeded-tenant-directory.js'
 import { ConsoleDelivery } from './console-delivery.js'
 import { TenantAdminDatabase, TenantAdminRegistry } from './tenant-admin-database.js'
-import { AutomationGate } from '@pragmatic-tech-ai/pragmatic-app-host'
+import { AutomationGate, AutomationLinks, CatalogueConsole } from '@pragmatic-tech-ai/pragmatic-app-host'
+import type { IMailSender } from '@pragmatic-tech-ai/pragmatic-mail'
+import { TenantAdminApprovalMail } from './tenant-admin-approval-mail.js'
 import { TenantAdminImport } from './tenant-admin-import.js'
 import { UnconfiguredRolloutClient } from './tenant-api/unconfigured-rollout-client.js'
 import { HttpRolloutClient } from './tenant-api/http-rollout-client.js'
@@ -60,6 +62,8 @@ export type TenantAdminConfig = {
     readonly fingerprintKeyFile: string | undefined
     /** How environment Ingresses get TLS; undefined = none configured. */
     readonly ingressTls: IngressTls | undefined
+    /** The approval email group (PRAGMATIC_TENANT_ADMIN_SMTP_* and _APPROVAL_NOTIFY_TO); off when none is set. */
+    readonly approvalMail: TenantAdminApprovalMail
 }
 
 /** Everything the console advert sender needs, once every setting is present and the key file is good. */
@@ -152,9 +156,14 @@ export class TenantAdminServer
     /** Whether Run opened the running composition's database (and Close therefore ends it). */
     private ownsDatabase = false
 
+    /**
+     * `mailSender` replaces the SMTP sender of a configured approval email group (an in-process sink in tests); the
+     * group's settings still decide whether there is approval email at all.
+     */
     public constructor(
         private readonly config: TenantAdminConfig,
-        private readonly rollout: IRolloutClient)
+        private readonly rollout: IRolloutClient,
+        private readonly mailSender?: IMailSender)
     {
     }
 
@@ -208,7 +217,10 @@ export class TenantAdminServer
         return new UnconfiguredRolloutClient()
     }
 
-    /** Pure: derives the config from the environment; a missing required variable throws naming it. */
+    /**
+     * Derives the config from the environment, reading the approval email group's secret files (the SMTP password and
+     * the optional CA); a missing or refused setting throws naming it (never a secret).
+     */
     public static ReadConfig(env: NodeJS.ProcessEnv): TenantAdminConfig
     {
         const dataRoot = TenantAdminServer.Required(env, TenantAdminEnv.DataRoot)
@@ -230,6 +242,7 @@ export class TenantAdminServer
             consoleHost: TenantAdminServer.OptionalOf(env, TenantAdminEnv.ConsoleHost),
             fingerprintKeyFile: TenantAdminServer.OptionalOf(env, TenantAdminEnv.FingerprintKeyFile),
             ingressTls: IngressTlsPolicy.FromEnv(env),
+            approvalMail: TenantAdminApprovalMail.FromEnv(env),
         }
     }
 
@@ -460,6 +473,7 @@ export class TenantAdminServer
             : undefined
         const advertSettings = TenantAdminServer.AdvertSettingsOf(env, cfg, log)
         const registration = await TenantAdminServer.RegistrationOf(await db.Map(R.Registration), advertSettings !== undefined, log)
+        const approvalLinks = TenantAdminServer.ApprovalLinksOf(cfg)
         // No advert sender, no gate: nothing could ever lift a refusal.
         const hostOptions = {
             Plane: plane,
@@ -471,9 +485,15 @@ export class TenantAdminServer
             Audit: await db.Audit(),
             TrustedProxy: cfg.trustedProxy,
             // Always on: the gate decides every service principal's governed request (a service token of this console's
-            // tenant realm, TenantServiceBearer); human sessions never reach it.
-            Automation: new AutomationGate(await db.AutomationPolicies(), await db.Approvals()),
+            // tenant realm, TenantServiceBearer); human sessions never reach it. One gate for either host (TenantConsoleHost
+            // or EngineConsoleHost): it carries the approval link base and, with the SMTP group set, the approval email.
+            Automation: new AutomationGate(await db.AutomationPolicies(), await db.Approvals(), undefined, {
+                Console: CatalogueConsole.Tenant,
+                Links: approvalLinks,
+                Notifier: cfg.approvalMail.Notifier(tenant.id, this.mailSender),
+            }),
         }
+        log(cfg.approvalMail.StartupLine(approvalLinks !== undefined))
         // A connected engine's console also serves "connect this hive" (C3.3), through its hive agent.
         const enrolment = EngineConsoleHost.EnrolmentRoutesOf(env)
         const host = enrolment === undefined ? new TenantConsoleHost(hostOptions) : new EngineConsoleHost(hostOptions, enrolment, EngineConsoleHost.IntentRoutesOf(env))
@@ -657,6 +677,15 @@ export class TenantAdminServer
             .replace(TenantAdminServer.SchemeToken, cfg.scheme)
             .replace(TenantAdminServer.DomainToken, cfg.baseDomain)
             .replace(TenantAdminServer.PortToken, String(cfg.port))
+    }
+
+    /**
+     * The approval link base: the console's browser URL `https://<consoleHost>` (as the advert's consoleUrl); without a
+     * console host (outside a hive) approvals carry no link.
+     */
+    public static ApprovalLinksOf(cfg: TenantAdminConfig): AutomationLinks | undefined
+    {
+        return cfg.consoleHost === undefined ? undefined : new AutomationLinks(TenantAdminServer.ConsoleUrlScheme + cfg.consoleHost)
     }
 
     private static ConsoleAliasOf(cfg: TenantAdminConfig, directory: SeededTenantDirectory): ConsoleHostAlias | undefined
