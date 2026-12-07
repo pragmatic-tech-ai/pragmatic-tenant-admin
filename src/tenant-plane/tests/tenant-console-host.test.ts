@@ -433,6 +433,33 @@ describe('TenantConsoleHost routing and isolation', () =>
         assert.equal((await kit.Raw('GET', '/tenant-api/hives', { host: ConsoleKit.TenantHost, cookie })).status, 200)
     })
 
+    /** Begins a sign-in with `query`, completes it at the IdP, and answers the callback's Location. */
+    const SignInLandsOn = async (query: string): Promise<string> =>
+    {
+        const started = await kit.Raw('GET', TenantConsoleHost.BeginPath + query, { host: ConsoleKit.TenantHost })
+        assert.equal(started.status, 302)
+        const begin = new URL(String(started.headers.location))
+        assert.equal(begin.searchParams.get('return'), null, 'the return path never reaches the authorize URL')
+        assert.ok(!String(started.headers.location).includes('approval'), 'nor any part of it')
+        kit.Http.NextTokenResponse = kit.Idp.TokenResponse(await kit.Idp.MintIdToken({ sub: 'user-1', aud: 'console', nonce: begin.searchParams.get('nonce'), email: 'u@acme.test' }))
+        const callback = await kit.Raw('GET', TenantConsoleHost.CallbackPath + '?code=c&state=' + encodeURIComponent(begin.searchParams.get('state') ?? ''), { host: ConsoleKit.TenantHost })
+        assert.equal(callback.status, 302)
+        return String(callback.headers.location)
+    }
+
+    it('a sign-in begun with return=/?approval=<id> lands back on the approval deep link', async () =>
+    {
+        assert.equal(await SignInLandsOn('?return=' + encodeURIComponent('/?approval=x')), '/?approval=x')
+    })
+
+    it('a return that is not a plain own-origin path falls back to the default landing', async () =>
+    {
+        for (const bad of ['//evil.com', 'https://evil.com/?approval=x', '/%2f%2fevil.com', '/\\evil.com', '/?approval=x#frag'])
+        {
+            assert.equal(await SignInLandsOn('?return=' + encodeURIComponent(bad)), '/', bad)
+        }
+    })
+
     it('rejects /tenant-api with no cookie, an operator cookie, or another tenant\'s session as 401', async () =>
     {
         assert.equal((await kit.Raw('GET', '/tenant-api/hives', { host: ConsoleKit.TenantHost })).status, 401)
