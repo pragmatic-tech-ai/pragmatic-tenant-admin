@@ -46,7 +46,7 @@ export class AgentApprovalsSectionService extends TenantSectionService
     public constructor(provider: IServiceProvider)
     {
         super(provider)
-        this.openCommand = new RelayCommand(() => this.BringToFront())
+        this.openCommand = new RelayCommand(() => this.ShowList())
     }
 
     public override get RequiresTenantAdmin(): boolean
@@ -82,7 +82,7 @@ export class AgentApprovalsSectionService extends TenantSectionService
         return AgentApprovalsSectionService.BadgeText(this.pending)
     }
 
-    // Brings Agent approvals to the front (the header badge's click).
+    // Brings Agent approvals to the front on its list (the header badge's click).
     public get OpenCommand(): RelayCommand
     {
         return this.openCommand
@@ -93,6 +93,17 @@ export class AgentApprovalsSectionService extends TenantSectionService
     {
         const A = AgentApprovalsSectionService
         return count === 0 ? A.NoText : count === 1 ? A.OneTemplate : A.ManyTemplate.replace(A.CountToken, String(count))
+    }
+
+    // The header badge: the list of agent approvals, in front. An approval's detail on top (a deep link, say) goes back
+    // to the list, so the badge always lands where every pending request is.
+    public ShowList(): void
+    {
+        if (this.Current instanceof AgentApprovalDetailPageViewModel)
+        {
+            this.Back()
+        }
+        this.BringToFront()
     }
 
     public OpenApproval(approval: AgentApprovalDto): void
