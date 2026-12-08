@@ -100,6 +100,19 @@ resources AgentApprovalsResources {
                 TextBlock [ Text = "You don't have access to agent approvals", Style = @UiLabel, Foreground = @Fg0 ]
             }
 
+            TextBlock [ DockPanel.Dock = Top, Text = $NoticeText, Foreground = @StateWarningInk, TextWrapping = Wrap, Margin = (0,0,0,12),
+                        Visibility = $NoticeText << ToVisibility ]
+            TextBlock [ DockPanel.Dock = Top, Text = $CommandErrorText, Foreground = @StateDangerInk, TextWrapping = Wrap, Margin = (0,0,0,12),
+                        Visibility = $CommandErrorText << ToVisibility ]
+            StackPanel [ DockPanel.Dock = Top, Orientation = Horizontal, Margin = (0,0,0,12), Visibility = $ShowsDecision << ToVisibility ] {
+                Button [ Variant = Primary, Command = $ApproveCommand, Margin = (0,0,8,0) ] {
+                    TextBlock [ Text = "Approve" ]
+                }
+                Button [ Variant = Danger, Command = $RefuseCommand ] {
+                    TextBlock [ Text = "Refuse" ]
+                }
+            }
+
             Border [ DockPanel.Dock = Top, Style = @TenantPanel, Visibility = $HasApproval << ToVisibility ] {
                 StackPanel [ Orientation = Vertical ] {
                     TextBlock [ Text = "Request", Style = @UiCaption, Foreground = @Fg2 ]

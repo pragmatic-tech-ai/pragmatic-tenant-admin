@@ -1,6 +1,5 @@
 import { ObservableCollection, RelayCommand } from '@pragmatic-tech-ai/mural/runtime'
-import type { DialogService } from '@pragmatic-tech-ai/mural/framework/shell/services/dialog-service.js'
-import { ApiError, OptionViewModel } from '@pragmatic-tech-ai/pragmatic-app-shell'
+import { OptionViewModel } from '@pragmatic-tech-ai/pragmatic-app-shell'
 import { Observable, type IDisposable } from '@pragmatic-tech-ai/todl-runtime'
 import type { AgentApprovalDto } from '../../tenant-types.js'
 import { AdminCapability } from '../../shell/admin-capability.js'
@@ -8,8 +7,7 @@ import { ShownPage, type IShownPage } from '../../shell/shown-page.js'
 import { TenantPageViewModel } from '../../shell/tenant-page-view-model.js'
 import type { TenantSessionService } from '../../shell/tenant-session-service.js'
 import { UtcText } from '../../shell/utc-text.js'
-import { ApproveAgentApprovalDialogViewModel } from './approve-agent-approval-dialog-view-model.js'
-import { RefuseAgentApprovalDialogViewModel } from './refuse-agent-approval-dialog-view-model.js'
+import { AgentApprovalResolution, AgentApprovalResolveOutcome } from './agent-approval-resolution.js'
 import type { AgentApprovalsSectionService } from './agent-approvals-section-service.js'
 
 // One agent approval in the list: its action, the request it covers, when it was submitted and when it expires. Its
@@ -92,10 +90,6 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
     public static readonly NotFoundMessage = 'That agent request was not found. It may have been removed, or the link is incomplete.'
     private static readonly AllValue = ''
     private static readonly AllLabel = 'All'
-    private static readonly ApproveTitle = 'Approve agent request'
-    private static readonly RefuseTitle = 'Refuse agent request'
-    private static readonly AlreadyResolvedMessage = 'This request was already resolved or has expired.'
-    private static readonly DialogsUnavailableMessage = 'Dialogs are not available yet. Try again once the page has finished loading.'
     private static readonly SelectedStatusProperty = 'SelectedStatus'
     private static readonly SelectedStatusOptionProperty = 'SelectedStatusOption'
     private static readonly NoticeTextProperty = 'NoticeText'
@@ -108,10 +102,12 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
     private noticeText = AgentApprovalsPageViewModel.NoText
     private showing = false
     private pending: IDisposable | undefined
+    private readonly resolution: AgentApprovalResolution
 
     public constructor(session: TenantSessionService, private readonly section: AgentApprovalsSectionService)
     {
         super(session)
+        this.resolution = new AgentApprovalResolution(session, () => section.Dialogs)
         const P = AgentApprovalsPageViewModel
         this.statusOptions.Add(new OptionViewModel(P.AllValue, P.AllLabel))
         for (const status of P.FilterStatuses)
@@ -227,47 +223,29 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
     private async Approve(approval: AgentApprovalDto): Promise<void>
     {
         this.SetNotice(AgentApprovalsPageViewModel.NoText)
-        const dialog = new ApproveAgentApprovalDialogViewModel(this.Session, this.RequireDialogs())
-        if (await dialog.Open(AgentApprovalsPageViewModel.ApproveTitle) !== true)
-        {
-            return
-        }
-        await this.Resolve(() => this.Session.Client.ApproveApproval(approval.id))
+        await this.After(await this.resolution.Approve(approval.id))
     }
 
     private async Refuse(approval: AgentApprovalDto): Promise<void>
     {
         this.SetNotice(AgentApprovalsPageViewModel.NoText)
-        const dialog = new RefuseAgentApprovalDialogViewModel(this.Session, this.RequireDialogs())
-        const reason = await dialog.Open(AgentApprovalsPageViewModel.RefuseTitle)
-        if (reason === undefined)
+        await this.After(await this.resolution.Refuse(approval.id))
+    }
+
+    // After a resolve attempt: refreshes the list and the header's pending badge; a 409 (already resolved or expired)
+    // also says so in the notice. A cancelled dialog changes nothing.
+    private async After(outcome: AgentApprovalResolveOutcome): Promise<void>
+    {
+        if (outcome === AgentApprovalResolveOutcome.Cancelled)
         {
             return
         }
-        await this.Resolve(() => this.Session.Client.RefuseApproval(approval.id, reason))
-    }
-
-    // Resolves through the console and refreshes the list and the header's pending badge. A 409 (already resolved or
-    // expired) refreshes them and says so in the notice; any other failure propagates to the command's guard.
-    private async Resolve(action: () => Promise<void>): Promise<void>
-    {
-        try
-        {
-            await action()
-        }
-        catch (e)
-        {
-            if (e instanceof ApiError && e.Status === ApiError.ConflictStatus)
-            {
-                await this.Refresh()
-                await this.section.CountPending()
-                this.SetNotice(AgentApprovalsPageViewModel.AlreadyResolvedMessage)
-                return
-            }
-            throw e
-        }
         await this.Refresh()
         await this.section.CountPending()
+        if (outcome === AgentApprovalResolveOutcome.AlreadyResolved)
+        {
+            this.SetNotice(AgentApprovalResolution.AlreadyResolvedMessage)
+        }
     }
 
     private SetNotice(next: string): void
@@ -279,16 +257,6 @@ export class AgentApprovalsPageViewModel extends TenantPageViewModel implements 
         }
         this.noticeText = next
         this.RaisePropertyChanged(AgentApprovalsPageViewModel.NoticeTextProperty, old, next)
-    }
-
-    private RequireDialogs(): DialogService
-    {
-        const dialogs = this.section.Dialogs
-        if (dialogs === undefined)
-        {
-            throw new Error(AgentApprovalsPageViewModel.DialogsUnavailableMessage)
-        }
-        return dialogs
     }
 
     private SchedulePoll(): void

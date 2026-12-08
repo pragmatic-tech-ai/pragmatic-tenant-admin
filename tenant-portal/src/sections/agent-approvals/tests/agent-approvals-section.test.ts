@@ -93,7 +93,7 @@ describe('Agent approvals section', () =>
         own.Rows.Get(0)!.OpenCommand.Execute()
         await Tick.Settle()
         assert.equal((mine.Content as AgentApprovalDetailPageViewModel).ResolvedByLabel, TenantTestHost.Email, 'the signed-in admin is named by email')
-        assert.equal('ApproveCommand' in detail, false, 'the detail is read-only')
+        assert.deepEqual([detail.IsPending, detail.ShowsDecision], [false, false], 'a resolved approval offers no decision')
     })
 
     it('approve is a row command: it confirms, approves and refreshes the list', async () =>
@@ -321,6 +321,90 @@ describe('Agent approvals: open by id (the approval deep link)', () =>
         await Tick.Settle()
         assert.ok(fx.Content instanceof AgentApprovalDetailPageViewModel)
         assert.equal((fx.Content as AgentApprovalDetailPageViewModel).State, PageState.Error)
+    })
+})
+
+describe('Agent approvals: resolving from the detail (where the approval link lands)', () =>
+{
+    const OpenLinked = async (fx: Fixture, id: string): Promise<AgentApprovalDetailPageViewModel> =>
+    {
+        fx.Section.OpenApprovalById(id)
+        await Tick.Settle()
+        assert.ok(fx.Content instanceof AgentApprovalDetailPageViewModel)
+        return fx.Content
+    }
+
+    it('a pending approval offers Approve: it confirms, approves, re-reads the approval and recounts the badge', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        fx.Section.StartPendingBadge()
+        await Tick.Settle()
+        assert.equal(fx.Section.PendingCount, 1)
+        const detail = await OpenLinked(fx, 'a1')
+        assert.deepEqual([detail.IsPending, detail.ShowsDecision, detail.ApproveCommand.CanExecute()], [true, true, true])
+        detail.ApproveCommand.Execute()
+        await Tick.Settle()
+        assert.ok(fx.Dialogs.Last instanceof ApproveAgentApprovalDialogViewModel)
+        ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).ConfirmCommand.Execute()
+        await Tick.Settle()
+        assert.deepEqual(fx.Api.Approved, ['a1'])
+        assert.deepEqual([detail.StatusLabel, detail.IsPending, detail.ShowsDecision], ['approved', false, false], 'the re-read shows the resolution')
+        assert.equal(detail.ApproveCommand.CanExecute(), false)
+        assert.equal(fx.Section.PendingCount, 0, 'the badge recounted')
+        assert.equal(fx.Content, detail, 'it stays on the detail')
+    })
+
+    it('cancelling the confirmation on the detail approves nothing', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const detail = await OpenLinked(fx, 'a1')
+        detail.ApproveCommand.Execute()
+        await Tick.Settle()
+        ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).CancelCommand.Execute()
+        await Tick.Settle()
+        assert.deepEqual(fx.Api.Approved, [])
+        assert.equal(detail.IsPending, true)
+    })
+
+    it('Refuse on the detail sends the trimmed reason', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const detail = await OpenLinked(fx, 'a1')
+        detail.RefuseCommand.Execute()
+        await Tick.Settle()
+        const dialog = fx.Dialogs.Last
+        assert.ok(dialog instanceof RefuseAgentApprovalDialogViewModel)
+        dialog.Reason = '  not now  '
+        dialog.ConfirmCommand.Execute()
+        await Tick.Settle()
+        assert.deepEqual(fx.Api.Refused, [['a1', 'not now']])
+    })
+
+    it('a 409 on the detail says it was already resolved or expired and re-reads it', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        fx.Api.FailOn.set('ApproveApproval', new ApiError(ApiError.ConflictStatus, 'approval_not_pending', 'approval_not_pending'))
+        const detail = await OpenLinked(fx, 'a1')
+        const reads = fx.Api.Count('Approval')
+        detail.ApproveCommand.Execute()
+        await Tick.Settle()
+        ;(fx.Dialogs.Last as ApproveAgentApprovalDialogViewModel).ConfirmCommand.Execute()
+        await Tick.Settle()
+        assert.match(detail.NoticeText, /already resolved or has expired/)
+        assert.ok(fx.Api.Count('Approval') > reads, 'the approval was re-read')
+    })
+
+    it('the header badge from a detail goes back to the list', async () =>
+    {
+        const fx = new Fixture([Fixture.Approval('a1', 'pending')])
+        const rail = new TestRail(fx.Host.Provider)
+        fx.Host.Provider.registerInstance(AgentApprovalsSectionService.Key, fx.Section)
+        rail.Add(AgentApprovalsSectionService.Key)
+        await OpenLinked(fx, 'a1')
+        fx.Section.OpenCommand.Execute()
+        await Tick.Settle()
+        assert.ok(fx.Content instanceof AgentApprovalsPageViewModel, 'the list, where every pending request is')
+        assert.equal(rail.Navigation.ActiveService, fx.Section)
     })
 })
 
