@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { WebSocket, type RawData } from 'ws'
 import { UpgradeRefusal } from '@pragmatic-tech-ai/pragmatic-app-host'
-import { ApplicationDeployProtocol, AppWriteStatus, GraphProtocol, PragmaticAppProtocol, RunTestProtocol, type TokenIssuedDto } from '@pragmatic-tech-ai/pragmatic-protocol'
+import { ApplicationDeployProtocol, AppWriteStatus, CypherProtocol, GraphProtocol, PragmaticAppProtocol, RunTestProtocol, type TokenIssuedDto } from '@pragmatic-tech-ai/pragmatic-protocol'
 import { AuditRegistry } from '../audit-record.js'
 import { AuditThrottle, PlaneHttp } from '@pragmatic-tech-ai/pragmatic-platform-link'
 import type { IEnvironmentService } from '../environment-service-contract.js'
@@ -99,7 +99,7 @@ export class DesktopRelayAllowlist
 {
     private static readonly Contribute: ReadonlySet<string> = new Set([GraphProtocol.List.method, GraphProtocol.Contribute.method])
     private static readonly Publish: ReadonlySet<string> = new Set([ApplicationDeployProtocol.Deploy.method])
-    private static readonly Inspect: ReadonlySet<string> = new Set([PragmaticAppProtocol.List.method, GraphProtocol.List.method, GraphProtocol.Loaded.method])
+    private static readonly Inspect: ReadonlySet<string> = new Set([PragmaticAppProtocol.List.method, GraphProtocol.List.method, GraphProtocol.Loaded.method, CypherProtocol.Query.method])
     private static readonly Develop: ReadonlySet<string> = new Set(DevelopMethods.All)
     private static readonly RunTest: ReadonlySet<string> = new Set(RunTestMethods.All)
     /** Thrown for an action with no explicit case: fail closed rather than inherit another action's privileges. */
