@@ -1,4 +1,4 @@
-import { type ManifestRecord, type HiveRolloutStatus, type LedgerAction, RolloutAdoptionRefusedError, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient } from '../tenant-plane/index.js'
+import { type ManifestRecord, type HiveRolloutStatus, type LedgerAction, RolloutAdoptionRefusedError, RolloutUnavailableError, type AdoptionLedgerDto, type IRolloutClient, type IBearerSource } from '../tenant-plane/index.js'
 
 /**
  * The tenant-admin container's rollout seam over the hive-initiated agent channel: reads the adoptable versions and the
@@ -37,7 +37,7 @@ export class HttpRolloutClient implements IRolloutClient
 
     public constructor(
         private readonly baseUrl: string,
-        private readonly bearerToken: string,
+        private readonly bearer: IBearerSource,
         private readonly hiveId: string)
     {
     }
@@ -143,7 +143,7 @@ export class HttpRolloutClient implements IRolloutClient
 
     private async Send(method: string, segment: string, body?: string): Promise<Response>
     {
-        const headers: Record<string, string> = { [HttpRolloutClient.AuthorizationHeader]: HttpRolloutClient.BearerPrefix + this.bearerToken }
+        const headers: Record<string, string> = { [HttpRolloutClient.AuthorizationHeader]: HttpRolloutClient.BearerPrefix + this.bearer.Read() }
         if (body !== undefined)
         {
             headers[HttpRolloutClient.ContentTypeHeader] = HttpRolloutClient.JsonType

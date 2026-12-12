@@ -205,10 +205,13 @@ export class TenantAdminServer
         {
             return mode === EngineMode.Connected ? EngineRolloutClient.NotEnrolled() : TenantAdminServer.DefaultRolloutClient()
         }
-        return new HttpRolloutClient(
-            url,
-            TenantAdminServer.RequiredSecret(env, TenantAdminEnv.RolloutToken),
-            TenantAdminServer.Required(env, TenantAdminEnv.RolloutHiveId))
+        // The token file is a rotating projected service-account token: a FileBearer reads it afresh on every request, so a
+        // rotated token is presented without a restart. Only a static RolloutToken (no file) is read once. It wins over a static token.
+        const tokenFile = TenantAdminServer.OptionalOf(env, TenantAdminEnv.RolloutTokenFile)
+        const bearer: IBearerSource = tokenFile === undefined
+            ? new StaticBearer(TenantAdminServer.RequiredSecret(env, TenantAdminEnv.RolloutToken))
+            : new FileBearer(tokenFile)
+        return new HttpRolloutClient(url, bearer, TenantAdminServer.Required(env, TenantAdminEnv.RolloutHiveId))
     }
 
     /** The default rollout client; the in-container HTTP client replaces it when the operator link is wired. */

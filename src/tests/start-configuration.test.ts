@@ -114,13 +114,16 @@ describe('the console reads its configuration at start', () =>
         }
     })
 
-    it('the rollout token is read from its _FILE, where the start step writes a configured secret', async () =>
+    it('the rollout token is read from its _FILE on every request, so a rotated token is picked up without a restart', async () =>
     {
         await StartWorld.InFolder(async folder =>
         {
             await writeFile(join(folder, 'token'), 'file-token')
             const client = TenantAdminServer.RolloutClientFrom({ PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL: 'https://channel.test', PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN_FILE: join(folder, 'token'), PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID: 'h1' })
-            assert.equal((client as unknown as { bearerToken: string }).bearerToken, 'file-token', 'the token is the content of the file')
+            const bearer = (client as unknown as { bearer: { Read(): string } }).bearer
+            assert.equal(bearer.Read(), 'file-token', 'the bearer reads the current file content')
+            await writeFile(join(folder, 'token'), 'rotated-token')
+            assert.equal(bearer.Read(), 'rotated-token', 'a rotated token is picked up without a restart')
             assert.throws(() => TenantAdminServer.RolloutClientFrom({ PRAGMATIC_TENANT_ADMIN_ROLLOUT_URL: 'https://channel.test', PRAGMATIC_TENANT_ADMIN_ROLLOUT_HIVE_ID: 'h1' }), /PRAGMATIC_TENANT_ADMIN_ROLLOUT_TOKEN/)
         })
     })
