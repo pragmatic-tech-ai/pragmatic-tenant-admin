@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ApplicationDeployProtocol, AppWriteStatus, GraphProtocol, PragmaticAppProtocol, RunTestProtocol } from '@pragmatic-tech-ai/pragmatic-protocol'
+import { ApplicationDeployProtocol, AppWriteStatus, CypherProtocol, GraphProtocol, PragmaticAppProtocol, RunTestProtocol } from '@pragmatic-tech-ai/pragmatic-protocol'
 import { DesktopAction } from '../tenant-auth/desktop-targets.js'
 import { DesktopRelayAllowlist } from '../tenant-auth/desktop-relay.js'
 import { RunTestMethods, TokenScope } from '@pragmatic-tech-ai/pragmatic-identity'
 
 class RunTestRelayFixture
 {
-    /** The authoritative, hand-written wire strings: the run/test surface is exactly these three. */
-    public static readonly ExpectedWire: readonly string[] = ['runtime/run-test', 'application/list', 'graph/loaded']
+    /** The authoritative, hand-written wire strings: the run/test surface is exactly these four (cypher/query is read-only). */
+    public static readonly ExpectedWire: readonly string[] = ['runtime/run-test', 'application/list', 'graph/loaded', 'cypher/query']
 
     /** Escalation paths that must never be reachable with a run/test credential. */
     public static readonly EscalationWire: readonly string[] = [
@@ -23,11 +23,11 @@ test('the run-test wire values are run-test and environment-run-test', () =>
     assert.equal(DesktopAction.RunTest, 'run-test')
 })
 
-test('the run-test relay allowlist is exactly the three run/test methods', () =>
+test('the run-test relay allowlist is exactly the four run/test methods', () =>
 {
     const allowed = DesktopRelayAllowlist.For(DesktopAction.RunTest)
     assert.deepEqual([...allowed].sort(), [...RunTestRelayFixture.ExpectedWire].sort())
-    assert.deepEqual([...allowed].sort(), [RunTestProtocol.Load.method, PragmaticAppProtocol.List.method, GraphProtocol.Loaded.method].sort())
+    assert.deepEqual([...allowed].sort(), [RunTestProtocol.Load.method, PragmaticAppProtocol.List.method, GraphProtocol.Loaded.method, CypherProtocol.Query.method].sort())
     assert.deepEqual(new Set(allowed), new Set(RunTestMethods.All))
 })
 
