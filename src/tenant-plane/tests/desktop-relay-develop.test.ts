@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ApplicationDeployProtocol, GraphProtocol, LanguageProtocol, SolutionProtocol, StorageProtocol } from '@pragmatic-tech-ai/pragmatic-protocol'
+import { ApplicationDeployProtocol, CypherProtocol, GraphProtocol, LanguageProtocol, SolutionProtocol, StorageProtocol } from '@pragmatic-tech-ai/pragmatic-protocol'
 import { DesktopAction } from '../tenant-auth/desktop-targets.js'
 import { DesktopRelayAllowlist } from '../tenant-auth/desktop-relay.js'
 import { TokenScope, TokenScopeGate } from '@pragmatic-tech-ai/pragmatic-identity'
@@ -15,7 +15,7 @@ class DevelopFixture
         LanguageProtocol.PrepareRename.method, LanguageProtocol.RenameEdits.method, LanguageProtocol.DocumentSymbols.method, LanguageProtocol.FoldingRanges.method,
         LanguageProtocol.WorkspaceSymbols.method, LanguageProtocol.SemanticTokens.method, LanguageProtocol.SignatureHelpAt.method, LanguageProtocol.CodeActions.method,
         LanguageProtocol.FormatDocument.method, LanguageProtocol.DiagnosticsFor.method,
-        GraphProtocol.List.method, GraphProtocol.Contribute.method,
+        GraphProtocol.List.method, GraphProtocol.Contribute.method, CypherProtocol.Query.method,
     ]
 
     /** The authoritative, hand-written wire strings: verifies the protocol constants produce exactly the intended surface (not circular). */
@@ -26,7 +26,7 @@ class DevelopFixture
         'language/completions', 'language/hover', 'language/definition', 'language/references', 'language/prepareRename', 'language/rename',
         'language/documentSymbols', 'language/foldingRanges', 'language/workspaceSymbols', 'language/semanticTokens', 'language/signatureHelp',
         'language/codeActions', 'language/format', 'language/diagnostics',
-        'graph/list', 'graph/contribute',
+        'graph/list', 'graph/contribute', 'cypher/query',
     ]
 
     /** Escalation paths that must never be reachable with a develop credential, as literal wire strings. */
@@ -88,9 +88,9 @@ test('the develop token scope gate admits the develop set and denies the rest', 
     }
 })
 
-test('the develop relay allowlist equals the hand-written wire list (29 strings)', () =>
+test('the develop relay allowlist equals the hand-written wire list (30 strings)', () =>
 {
-    assert.equal(DevelopFixture.ExpectedWire.length, 29)
+    assert.equal(DevelopFixture.ExpectedWire.length, 30)
     assert.deepEqual([...DesktopRelayAllowlist.For(DesktopAction.Develop)].sort(), [...DevelopFixture.ExpectedWire].sort())
 })
 
