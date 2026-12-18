@@ -145,7 +145,7 @@ export class ParentLinkSeeder
     }
 
     /** None when no required file is mounted, Partial when some are missing, Present with the link when all are read. */
-    private ReadLink(): { state: ParentLinkState.None | ParentLinkState.Partial } | { state: ParentLinkState.Present; link: ParentLink }
+    private ReadLink(): { state: ParentLinkState.None } | { state: ParentLinkState.Partial } | { state: ParentLinkState.Present; link: ParentLink }
     {
         const S = ParentLinkSeeder
         const issuer = this.ReadFile(S.IssuerFile)
