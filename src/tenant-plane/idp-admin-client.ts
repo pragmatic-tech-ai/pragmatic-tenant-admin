@@ -75,6 +75,23 @@ export enum IdpRealmSource
     Oidc = 'oidc',
     Pragmatic = 'pragmatic',
     IdentityPlatform = 'identityPlatform',
+    /** The federated parent link (T-A2): an OIDC upstream with a per-org issuer the tenant realm delegates human login to. */
+    Parent = 'parent',
+}
+
+/** What a role mapping's member names: a local account, a single federated subject, or a federated group. */
+export enum IdpRoleMemberKind
+{
+    Account = 'account',
+    SourceUser = 'source-user',
+    SourceGroup = 'source-group',
+}
+
+/** A realm role mapping: the realm role a member is granted. `source` is the source id for the federated kinds (omitted for `account`). */
+export interface IdpRoleMapping
+{
+    role: string;
+    member: { kind: IdpRoleMemberKind; source?: string; value: string };
 }
 
 /**
@@ -99,6 +116,11 @@ export class IdpAdminClient
     private static readonly ClientsSuffix = '/clients';
     private static readonly SourcesSuffix = '/sources';
     private static readonly SecretsSuffix = '/secrets';
+    private static readonly MappingsSuffix = '/role-mappings';
+    private static readonly RoleField = 'role';
+    private static readonly MemberField = 'member';
+    private static readonly KindField = 'kind';
+    private static readonly SourceField = 'source';
     private static readonly PasswordSuffix = '/password';
     private static readonly PutMethod = 'PUT';
     private static readonly PostMethod = 'POST';
@@ -188,6 +210,22 @@ export class IdpAdminClient
         await this.Request(IdpAdminClient.PutMethod,
             this.RealmPath(tenantId) + IdpAdminClient.SecretsSuffix + IdpAdminClient.PathSeparator + encodeURIComponent(name),
             { [IdpAdminClient.ValueField]: value });
+    }
+
+    /**
+     * Grants a realm role to a member (the client side of the IdP's `POST …/role-mappings`). Idempotent: a mapping the
+     * realm already holds is accepted and left as it is. Used to map an org parent group to the tenant `admin` role.
+     */
+    public async AddRoleMapping(tenantId: string, mapping: IdpRoleMapping): Promise<void>
+    {
+        await this.Request(IdpAdminClient.PostMethod, this.RealmPath(tenantId) + IdpAdminClient.MappingsSuffix, {
+            [IdpAdminClient.RoleField]: mapping.role,
+            [IdpAdminClient.MemberField]: {
+                [IdpAdminClient.KindField]: mapping.member.kind,
+                [IdpAdminClient.SourceField]: mapping.member.source,
+                [IdpAdminClient.ValueField]: mapping.member.value,
+            },
+        });
     }
 
     private RealmPath(tenantId: string): string
