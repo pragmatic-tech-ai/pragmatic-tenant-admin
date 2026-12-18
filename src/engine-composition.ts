@@ -5,6 +5,7 @@ import type { KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import { IngressTlsCopies } from './ingress-tls-copies.js'
 import type { ICertificateCopies } from './intents/console-certificate-renewal.js'
 import { InitialOwnerSeeder } from './bootstrap/initial-owner-seeder.js'
+import { ParentLinkSeeder } from './bootstrap/parent-link-seeder.js'
 import { EngineEnv, EngineMode } from './engine-mode.js'
 import { HivePostgresProvisioner } from './environments/hive-postgres-provisioner.js'
 import { MountedRealmSecretsMaterial } from './environments/realm-secrets-database.js'
@@ -22,13 +23,15 @@ export class EngineComposition implements ICertificateCopies
 
     private session: PgSession | undefined
     private seeder: InitialOwnerSeeder | undefined
+    private parentSeeder: ParentLinkSeeder | undefined
     private copies: IngressTlsCopies | undefined
 
     private constructor(
         public readonly Mode: EngineMode | undefined,
         public readonly Environment: EngineEnvironment | undefined,
         private readonly hivePostgresUrlFile: string | undefined,
-        private readonly ownerInitialDir: string | undefined)
+        private readonly ownerInitialDir: string | undefined,
+        private readonly parentLinkDir: string | undefined)
     {
     }
 
@@ -44,7 +47,7 @@ export class EngineComposition implements ICertificateCopies
         // this console, and for the custom home the reader material the console copies into each environment namespace.
         const realmSecrets = EnvironmentRealmSecrets.FromEnvironment(env, MountedRealmSecretsMaterial.FromEnvironment(env))
         const environment = server !== undefined ? { ServerImage: server, IngressClass: E.OptionalOf(env, E.IngressClass), ImageRegistry: E.OptionalOf(env, E.ImageRegistry), RealmSecrets: realmSecrets } : undefined
-        return new EngineComposition(E.ModeOf(env), environment, E.OptionalOf(env, E.HivePostgresUrlFile), E.OptionalOf(env, E.OwnerInitialDir))
+        return new EngineComposition(E.ModeOf(env), environment, E.OptionalOf(env, E.HivePostgresUrlFile), E.OptionalOf(env, E.OwnerInitialDir), E.OptionalOf(env, E.ParentLinkDir))
     }
 
     /** A standalone engine never dials home: no advert, no agent channel. */
@@ -77,6 +80,21 @@ export class EngineComposition implements ICertificateCopies
     }
 
     /**
+     * Starts linking the tenant realm to its org parent in the background (once; a no-op without the chart's parent link,
+     * so a local-only tenant keeps its break-glass and local accounts). Runs independently of the Owner seeding above:
+     * both ensure the realm first, and every parent-link step is idempotent.
+     */
+    public StartParentLinkSeeding(idp: IIdpService, tenant: TenantRecord, log: (line: string) => void): void
+    {
+        if (this.parentLinkDir === undefined || this.parentSeeder !== undefined)
+        {
+            return
+        }
+        this.parentSeeder = ParentLinkSeeder.Over(idp, tenant, this.parentLinkDir, log)
+        void this.parentSeeder.Run()
+    }
+
+    /**
      * Starts keeping the copies of the console's TLS Secret current in the sign-in service's namespace and every environment's
      * (a chart-installed engine with its own certificate Secret; a pushed console renews through the platform's install).
      */
@@ -102,6 +120,7 @@ export class EngineComposition implements ICertificateCopies
         await this.copies?.Stop()
         this.copies = undefined
         this.seeder?.Stop()
+        this.parentSeeder?.Stop()
         const session = this.session
         this.session = undefined
         await session?.Dispose()

@@ -569,6 +569,7 @@ export class TenantAdminServer
         composition.preparation?.Start(tenantId)
         // A chart-installed engine seeds its realm and the Owner's one-time sign-in once the sign-in service answers.
         composition.engine.StartOwnerSeeding(composition.idp, composition.directory.Tenant, log)
+        composition.engine.StartParentLinkSeeding(composition.idp, composition.directory.Tenant, log)
         composition.engine.StartTlsCopies(composition.kube, tenantId, cfg.ingressTls, () => composition.environments.List().map(r => r.name), log)
         await composition.advert?.Start()
         return composition
