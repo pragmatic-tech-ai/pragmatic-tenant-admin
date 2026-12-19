@@ -18,6 +18,9 @@ export interface ParentLink
     groups: string[]
     /** The claim on the parent token that carries group names, when the parent does not use the default. */
     groupsClaim: string | undefined
+    /** The PEM CA the parent's TLS chains to, delivered only for a throwaway parent of a test tenant: the sign-in service
+     *  trusts it for this parent source only (the source's `caBundle` setting). Undefined for a parent on a public root. */
+    ca: string | undefined
 }
 
 /** Whether a parent link is mounted for this tenant, and whether it is complete. */
@@ -56,6 +59,8 @@ export class ParentLinkSeeder
     /** The operator groups file: one group path per line (the org-admin group and this tenant's per-tenant admin group). */
     public static readonly GroupsFile = 'groups'
     public static readonly GroupsClaimFile = 'groups_claim'
+    /** The parent's private CA (PEM), delivered only for a throwaway parent; absent or empty for a parent on a public root. */
+    public static readonly CaFile = 'ca.crt'
     private static readonly GroupSeparator = '\n'
     /** The realm secret the parent source's `clientSecret` reference resolves to (`secret:realm/parent`). */
     public static readonly SecretName = 'parent'
@@ -66,6 +71,7 @@ export class ParentLinkSeeder
     private static readonly ClientIdSetting = 'clientId'
     private static readonly ClientSecretSetting = 'clientSecret'
     private static readonly GroupsClaimSetting = 'groupsClaim'
+    private static readonly CaBundleSetting = 'caBundle'
     private static readonly SeededLine = '[parent] the tenant realm is linked to its org parent'
     private static readonly RetryPrefix = '[parent] linking the tenant realm to its parent failed, retrying: '
     private static readonly NothingLine = '[parent] no parent link is configured; the realm keeps local accounts only'
@@ -149,6 +155,12 @@ export class ParentLinkSeeder
         {
             settings[S.GroupsClaimSetting] = link.groupsClaim
         }
+        if (link.ca !== undefined)
+        {
+            // Trusted besides the public roots, for this parent source only (never the realm's other sources or the process).
+            // A certificate, not a secret: it rides the source settings inline, so the sign-in service (another pod) needs no mount.
+            settings[S.CaBundleSetting] = link.ca
+        }
         return settings
     }
 
@@ -170,7 +182,7 @@ export class ParentLinkSeeder
         {
             return { state: ParentLinkState.Partial }
         }
-        return { state: ParentLinkState.Present, link: { issuer, clientId, clientSecret, groups, groupsClaim: this.ReadFile(S.GroupsClaimFile) } }
+        return { state: ParentLinkState.Present, link: { issuer, clientId, clientSecret, groups, groupsClaim: this.ReadFile(S.GroupsClaimFile), ca: this.ReadFile(S.CaFile) } }
     }
 
     private ReadFile(name: string): string | undefined

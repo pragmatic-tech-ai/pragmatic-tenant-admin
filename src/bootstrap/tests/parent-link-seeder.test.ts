@@ -145,6 +145,26 @@ describe('ParentLinkSeeder', () =>
         })
     })
 
+    it('hands the parent source the delivered private CA inline (a throwaway parent), and none when ca.crt is empty or absent', async () =>
+    {
+        const pem = '-----BEGIN CERTIFICATE-----\nMIIBTESTONLY\n-----END CERTIFICATE-----\n'
+        await F.InTemp({ ...F.Complete(), 'ca.crt': pem }, async dir =>
+        {
+            const realm = new FlakyParentRealm(0)
+            await new ParentLinkSeeder(F.Tenant, dir, async () => realm, () => undefined, new CountingWait()).Run()
+            assert.equal(realm.Sources[0]?.settings.caBundle, pem.trim())
+        })
+        for (const files of [F.Complete(), { ...F.Complete(), 'ca.crt': '\n' }])
+        {
+            await F.InTemp(files, async dir =>
+            {
+                const realm = new FlakyParentRealm(0)
+                await new ParentLinkSeeder(F.Tenant, dir, async () => realm, () => undefined, new CountingWait()).Run()
+                assert.equal(Object.hasOwn(realm.Sources[0]?.settings ?? {}, 'caBundle'), false)
+            })
+        }
+    })
+
     it('does nothing when no parent link is mounted (a local-only tenant)', async () =>
     {
         await F.InTemp({}, async dir =>
