@@ -69,6 +69,7 @@ class ParentFixture
     public static readonly ClientId = 'acme-broker'
     public static readonly ClientSecret = 'broker-secret-should-not-surface'
     public static readonly Group = 'org-operators'
+    public static readonly TenantGroup = 'tenant-admins/acme'
 
     public static async InTemp(files: Record<string, string>, body: (dir: string) => Promise<void>): Promise<void>
     {
@@ -90,7 +91,8 @@ class ParentFixture
     public static Complete(): Record<string, string>
     {
         const F = ParentFixture
-        return { issuer: F.Issuer + '\n', client_id: F.ClientId, client_secret: F.ClientSecret, group: F.Group }
+        // Two-tier: the org-admin group and this tenant's per-tenant admin group, one per line (the `groups` secret file).
+        return { issuer: F.Issuer + '\n', client_id: F.ClientId, client_secret: F.ClientSecret, groups: F.Group + '\n' + F.TenantGroup + '\n' }
     }
 }
 
@@ -98,7 +100,7 @@ describe('ParentLinkSeeder', () =>
 {
     const F = ParentFixture
 
-    it('retries, then links the realm to its parent: stores the secret, sets the parent source, maps the org group to admin', async () =>
+    it('retries, then links the realm to its parent: stores the secret, sets the parent source, maps BOTH the org group and the per-tenant group to admin', async () =>
     {
         await F.InTemp(F.Complete(), async dir =>
         {
@@ -114,10 +116,10 @@ describe('ParentLinkSeeder', () =>
                 source: IdpRealmSource.Parent,
                 settings: { issuer: F.Issuer, clientId: F.ClientId, clientSecret: 'secret:realm/' + ParentLinkSeeder.SecretName },
             }])
-            assert.deepEqual(realm.Mappings, [['acme', {
-                role: 'admin',
-                member: { kind: IdpRoleMemberKind.SourceGroup, source: IdpRealmSource.Parent, value: F.Group },
-            }]])
+            assert.deepEqual(realm.Mappings, [
+                ['acme', { role: 'admin', member: { kind: IdpRoleMemberKind.SourceGroup, source: IdpRealmSource.Parent, value: F.Group } }],
+                ['acme', { role: 'admin', member: { kind: IdpRoleMemberKind.SourceGroup, source: IdpRealmSource.Parent, value: F.TenantGroup } }],
+            ])
             assert.match(lines.at(-1) ?? '', /linked/)
         })
     })
@@ -159,8 +161,8 @@ describe('ParentLinkSeeder', () =>
 
     it('links nothing when the parent link is incomplete (a partial mount is a configuration error, not a local-only tenant)', async () =>
     {
-        const { group, ...partial } = F.Complete()
-        void group
+        const { groups, ...partial } = F.Complete()
+        void groups
         await F.InTemp(partial, async dir =>
         {
             const realm = new FlakyParentRealm(0)

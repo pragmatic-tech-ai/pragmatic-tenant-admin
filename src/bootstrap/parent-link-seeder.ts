@@ -13,8 +13,9 @@ export interface ParentLink
     clientId: string
     /** The broker client's secret (minted at the parent). */
     clientSecret: string
-    /** The parent group whose members get operator (`admin`) access to this tenant. */
-    group: string
+    /** The parent groups whose members get operator (`admin`) access to this tenant: the org-admin group (shared by every
+     *  tenant of the org) and this tenant's own per-tenant admin group (two-tier). At least one. */
+    groups: string[]
     /** The claim on the parent token that carries group names, when the parent does not use the default. */
     groupsClaim: string | undefined
 }
@@ -43,8 +44,8 @@ export interface IParentRealm
  * Wires a chart-installed engine's tenant realm to its org parent at enrolment, when the provisioner delivered a parent
  * link (the mounted `pragmatic-parent-link` Secret; a no-op when none, so a local-only / small-client tenant is left on
  * its break-glass and local accounts). It stores the broker secret, sets the realm's `parent` source live (so human
- * sign-in delegates to the org parent, local accounts coexisting), and maps the parent operator group to the tenant
- * `admin` role. Every step is idempotent, so seeding again at each start never undoes a later change; retried in the
+ * sign-in delegates to the org parent, local accounts coexisting), and maps each parent operator group to the tenant
+ * `admin` role (two-tier: the org-admin group and this tenant's own per-tenant admin group). Every step is idempotent, so seeding again at each start never undoes a later change; retried in the
  * background until the sign-in service answers. The log names steps, never the issuer, the group or the secret.
  */
 export class ParentLinkSeeder
@@ -52,8 +53,10 @@ export class ParentLinkSeeder
     public static readonly IssuerFile = 'issuer'
     public static readonly ClientIdFile = 'client_id'
     public static readonly ClientSecretFile = 'client_secret'
-    public static readonly GroupFile = 'group'
+    /** The operator groups file: one group path per line (the org-admin group and this tenant's per-tenant admin group). */
+    public static readonly GroupsFile = 'groups'
     public static readonly GroupsClaimFile = 'groups_claim'
+    private static readonly GroupSeparator = '\n'
     /** The realm secret the parent source's `clientSecret` reference resolves to (`secret:realm/parent`). */
     public static readonly SecretName = 'parent'
     public static readonly RetryMs = 5000
@@ -109,10 +112,15 @@ export class ParentLinkSeeder
                 await realm.EnsureRealm(this.tenant.id, this.tenant.displayName)
                 await realm.PutSecret(this.tenant.id, S.SecretName, link.clientSecret)
                 await realm.ConfigureSource(this.tenant.id, IdpRealmSource.Parent, S.SettingsOf(link))
-                await realm.AddRoleMapping(this.tenant.id, {
-                    role: TenantRoles.Admin,
-                    member: { kind: IdpRoleMemberKind.SourceGroup, source: IdpRealmSource.Parent, value: link.group },
-                })
+                // Each delivered group maps to `admin`: the org-admin group (members are admin on any of the org's tenants)
+                // and this tenant's own per-tenant admin group (members are admin on this tenant only). Idempotent per group.
+                for (const group of link.groups)
+                {
+                    await realm.AddRoleMapping(this.tenant.id, {
+                        role: TenantRoles.Admin,
+                        member: { kind: IdpRoleMemberKind.SourceGroup, source: IdpRealmSource.Parent, value: group },
+                    })
+                }
                 this.log(S.SeededLine)
                 return
             }
@@ -151,16 +159,18 @@ export class ParentLinkSeeder
         const issuer = this.ReadFile(S.IssuerFile)
         const clientId = this.ReadFile(S.ClientIdFile)
         const clientSecret = this.ReadFile(S.ClientSecretFile)
-        const group = this.ReadFile(S.GroupFile)
-        if (issuer === undefined && clientId === undefined && clientSecret === undefined && group === undefined)
+        const groupsRaw = this.ReadFile(S.GroupsFile)
+        if (issuer === undefined && clientId === undefined && clientSecret === undefined && groupsRaw === undefined)
         {
             return { state: ParentLinkState.None }
         }
-        if (issuer === undefined || clientId === undefined || clientSecret === undefined || group === undefined)
+        // One group path per line; blanks dropped. A groups file present but empty of real entries is an incomplete link.
+        const groups = groupsRaw === undefined ? [] : groupsRaw.split(S.GroupSeparator).map(line => line.trim()).filter(line => line.length > 0)
+        if (issuer === undefined || clientId === undefined || clientSecret === undefined || groups.length === 0)
         {
             return { state: ParentLinkState.Partial }
         }
-        return { state: ParentLinkState.Present, link: { issuer, clientId, clientSecret, group, groupsClaim: this.ReadFile(S.GroupsClaimFile) } }
+        return { state: ParentLinkState.Present, link: { issuer, clientId, clientSecret, groups, groupsClaim: this.ReadFile(S.GroupsClaimFile) } }
     }
 
     private ReadFile(name: string): string | undefined
