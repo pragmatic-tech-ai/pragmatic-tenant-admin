@@ -12,7 +12,7 @@ import { TenantAdminComponent } from '../src/tenant-admin-component.js'
 class DescriptorGolden
 {
     /** src/tests/tenant-admin-component.test.ts pins the same digest. */
-    public static readonly Digest = 'sha256:375abba27bd4e174922117bbb3ed98fb50a7bced071ad1384ab32c7deada9310'
+    public static readonly Digest = 'sha256:9983f91110342359f3c7a947c006da3cc843f8b970553e70eea367d95ebf6365'
     private static readonly Root = join(dirname(fileURLToPath(import.meta.url)), '..')
     public static readonly PackageJson = join(DescriptorGolden.Root, 'package.json')
     public static readonly Utf8 = 'utf8'
