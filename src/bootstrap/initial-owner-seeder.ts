@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { IdpAdminClient, TenantOwner, type IIdpService, type TenantRecord } from '../tenant-plane/index.js'
+import { IdpAdminClient, IdpRoleMemberKind, TenantOwner, type IdpRoleMapping, type IIdpService, type TenantRecord } from '../tenant-plane/index.js'
+import { TenantRoles } from '../tenant-plane/tenant-auth/tenant-roles.js'
 
 /** Waits between two seeding attempts. */
 export interface ISeedWait
@@ -21,6 +22,7 @@ export interface IOwnerRealm
 {
     EnsureRealm(tenantId: string, displayName: string): Promise<void>
     SeedAccount(tenantId: string, account: { email: string; principalId: string; displayName: string; password: string }): Promise<void>
+    AddRoleMapping(tenantId: string, mapping: IdpRoleMapping): Promise<void>
 }
 
 /**
@@ -72,12 +74,21 @@ export class InitialOwnerSeeder
             try
             {
                 const realm = await this.realm()
+                const ownerPrincipalId = TenantOwner.PrincipalOf(this.tenant)
                 await realm.EnsureRealm(this.tenant.id, this.tenant.displayName)
                 await realm.SeedAccount(this.tenant.id, {
                     email: sign.email,
-                    principalId: TenantOwner.PrincipalOf(this.tenant),
+                    principalId: ownerPrincipalId,
                     displayName: this.tenant.displayName,
                     password: sign.password,
+                })
+                // Map the Owner's local account to the tenant `admin` role in the realm itself, so the realm issues `admin`
+                // in the Owner's token. Token-level consumers (an OIDC relying party) read roles from the token, not the
+                // console's per-request owner→admin derivation, so without this a local break-glass Owner authenticates with
+                // no admin in the token. Idempotent and runs at every start, so an already-seeded realm self-heals.
+                await realm.AddRoleMapping(this.tenant.id, {
+                    role: TenantRoles.Admin,
+                    member: { kind: IdpRoleMemberKind.Account, value: ownerPrincipalId },
                 })
                 this.log(S.SeededLine)
                 return

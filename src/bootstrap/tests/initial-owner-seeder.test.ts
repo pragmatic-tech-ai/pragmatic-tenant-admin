@@ -3,13 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import type { TenantRecord } from '../../tenant-plane/index.js'
+import { IdpRoleMemberKind, type IdpRoleMapping, type TenantRecord } from '../../tenant-plane/index.js'
+import { TenantRoles } from '../../tenant-plane/tenant-auth/tenant-roles.js'
 import { InitialOwnerSeeder, type IOwnerRealm, type ISeedWait } from '../initial-owner-seeder.js'
 
 class FlakyRealm implements IOwnerRealm
 {
     public readonly Realms: Array<[string, string]> = []
     public readonly Accounts: Array<{ tenantId: string; email: string; principalId: string; password: string }> = []
+    public readonly Mappings: Array<{ tenantId: string; mapping: IdpRoleMapping }> = []
 
     public constructor(private failures: number)
     {
@@ -28,6 +30,11 @@ class FlakyRealm implements IOwnerRealm
     public async SeedAccount(tenantId: string, account: { email: string; principalId: string; displayName: string; password: string }): Promise<void>
     {
         this.Accounts.push({ tenantId, email: account.email, principalId: account.principalId, password: account.password })
+    }
+
+    public async AddRoleMapping(tenantId: string, mapping: IdpRoleMapping): Promise<void>
+    {
+        this.Mappings.push({ tenantId, mapping })
     }
 }
 
@@ -75,6 +82,8 @@ describe('InitialOwnerSeeder', () =>
             assert.equal(wait.Waits, 2)
             assert.deepEqual(realm.Realms, [['acme', 'Acme']])
             assert.deepEqual(realm.Accounts, [{ tenantId: 'acme', email: 'owner@acme.example', principalId: 'owner', password: SeederFixture.Password }])
+            // The Owner's local account is mapped to the tenant admin role in the realm, so the realm issues `admin` in the token.
+            assert.deepEqual(realm.Mappings, [{ tenantId: 'acme', mapping: { role: TenantRoles.Admin, member: { kind: IdpRoleMemberKind.Account, value: 'owner' } } }])
             assert.ok(lines.every(line => !line.includes(SeederFixture.Password) && !line.includes('owner@acme.example')))
             assert.match(lines.at(-1) ?? '', /seeded/)
         })
