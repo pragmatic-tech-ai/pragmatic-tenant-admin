@@ -2,11 +2,11 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { KubeContentType, KubeMethod, type IKubeTransport, type KubeResponse } from '@pragmatic-tech-ai/pragmatic-kube'
 import {
-    ComponentAtVersion, ConsoleEnvironmentListing, EnvironmentReadiness, ConsoleIntentCall, ConsoleIntentLink, ConsoleIntentOutcome, ConsoleIntentRefusal, CreateEnvironment, DeleteEnvironment, EnvironmentPurpose,
+    ComponentAtVersion, ConsoleEnvironmentListing, EnvironmentReadiness, ConsoleIntentCall, ConsoleIntentLink, ConsoleIntentOutcome, ConsoleIntentRefusal, CreateEnvironment, CreateGraph, DeleteEnvironment, EnvironmentPurpose,
     IntentFailure, IntentProgress, Repair, RepairScope, Rotate, RotationSubject, UpdateEnvironment,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
 import {
-    EnvironmentExistsError, EnvStatus, EnvType, Template, type EnvironmentRecord, type IEnvironmentService, type IRecordMap,
+    EnvironmentExistsError, EnvStatus, EnvType, GraphExistsError, GraphNameInvalidError, Template, type EnvironmentRecord, type GraphDto, type IEnvironmentService, type IGraphService, type IRecordMap,
 } from '../../tenant-plane/index.js'
 import { AgentCallerCheck } from '../agent-caller-check.js'
 import { EnvironmentIntentApplier, type IConsoleCertificateRenewal } from '../environment-intent-applier.js'
@@ -55,6 +55,23 @@ class FakeEnvironments implements Pick<IEnvironmentService, 'Create' | 'Delete' 
     public async ListReconciled(): Promise<readonly EnvironmentRecord[]>
     {
         return this.Records
+    }
+}
+
+/** The console's graph service, standing in: records the create calls, and can be made to fail. */
+class FakeGraphs implements Pick<IGraphService, 'Create'>
+{
+    public readonly Calls: unknown[][] = []
+    public Fail: Error | undefined
+
+    public async Create(envName: string, name: string, description: string): Promise<GraphDto>
+    {
+        this.Calls.push(['create', envName, name, description])
+        if (this.Fail !== undefined)
+        {
+            throw this.Fail
+        }
+        return { name, description, packageCount: 0, createdAt: '2026-11-24T00:00:00.000Z' }
     }
 }
 
@@ -124,6 +141,7 @@ class EndpointWorld
     public static readonly Agent = 'system:serviceaccount:pragmatic-system:pragmatic-hive-hvabc-agent'
     public static readonly Version = '0.1.0-early.20'
     public readonly Environments = new FakeEnvironments()
+    public readonly Graphs = new FakeGraphs()
     public readonly Created = new MemoryMap()
     public readonly Certificate: FakeCertificate
 
@@ -134,7 +152,7 @@ class EndpointWorld
 
     public Applier(certificate: IConsoleCertificateRenewal | undefined = this.Certificate): EnvironmentIntentApplier
     {
-        return new EnvironmentIntentApplier({ Service: this.Environments, HiveId: () => 'acme-hive', Creator: () => 'owner', EngineVersion: EndpointWorld.Version, Created: this.Created, Certificate: certificate })
+        return new EnvironmentIntentApplier({ Service: this.Environments, Graphs: this.Graphs, HiveId: () => 'acme-hive', Creator: () => 'owner', EngineVersion: EndpointWorld.Version, Created: this.Created, Certificate: certificate })
     }
 
     public async Endpoint(): Promise<{ Endpoint: EnvironmentIntentEndpoint, Url: string, Events: string[] }>
@@ -197,6 +215,36 @@ describe('EnvironmentIntentEndpoint', () =>
             const dev = await EndpointWorld.Post(Url, ConsoleIntentCall.Create('inbbbbbbbbbbbb', new CreateEnvironment('dev', EnvironmentPurpose.Development, EndpointWorld.Version)).ToJson())
             assert.equal(dev.json.Progress, IntentProgress.Applied)
             assert.deepEqual(world.Environments.Calls[1], ['create', 'dev', Template.DevBlank, EnvType.Development, undefined, 'acme-hive', 'owner'])
+        }
+        finally
+        {
+            await Endpoint.Close()
+        }
+    })
+
+    it('create-graph through the endpoint creates the graph in its environment as the console\'s own action does', async () =>
+    {
+        const world = new EndpointWorld()
+        const { Endpoint, Url } = await world.Endpoint()
+        try
+        {
+            const reply = await EndpointWorld.Post(Url, ConsoleIntentCall.Create('inabcdefghijkl', new CreateGraph('dev', 'sales', 'the sales graph')).ToJson())
+            assert.equal(reply.status, 200)
+            assert.deepEqual(reply.json, ConsoleIntentOutcome.Applied.ToJson())
+            assert.deepEqual(world.Graphs.Calls[0], ['create', 'dev', 'sales', 'the sales graph'])
+            // A graph already present (a retry, or any pre-existing one of that name) is ensure-exists: still Applied.
+            world.Graphs.Fail = new GraphExistsError('sales')
+            const again = await EndpointWorld.Post(Url, ConsoleIntentCall.Create('inabcdefghijkl', new CreateGraph('dev', 'sales', 'the sales graph')).ToJson())
+            assert.equal(again.json.Progress, IntentProgress.Applied)
+            // A name the graph store rejects is a precheck refusal; any other failure is apply-failed.
+            world.Graphs.Fail = new GraphNameInvalidError('BAD')
+            const bad = await EndpointWorld.Post(Url, ConsoleIntentCall.Create('inbbbbbbbbbbbb', new CreateGraph('dev', 'g', '')).ToJson())
+            assert.equal(bad.json.Progress, IntentProgress.Failed)
+            assert.equal(bad.json.Failure, IntentFailure.PrecheckRefused)
+            world.Graphs.Fail = new Error('environment not ready')
+            const failed = await EndpointWorld.Post(Url, ConsoleIntentCall.Create('incccccccccccc', new CreateGraph('dev', 'g', '')).ToJson())
+            assert.equal(failed.json.Progress, IntentProgress.Failed)
+            assert.equal(failed.json.Failure, IntentFailure.ApplyFailed)
         }
         finally
         {
@@ -345,10 +393,10 @@ describe('the intent endpoint is served only by a connected engine that names it
         const connected = { PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_TENANT_ADMIN_AGENT_URL: 'http://agent:7210' }
         for (const env of [{}, { PRAGMATIC_ENGINE_MODE: 'standalone', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: EndpointWorld.Agent }, connected])
         {
-            assert.equal(await TenantAdminServer.IntentEndpointOf(env, account, client, none, none, none, EngineComposition.From(env), none, () => undefined), undefined)
+            assert.equal(await TenantAdminServer.IntentEndpointOf(env, account, client, none, none, none, none, EngineComposition.From(env), none, () => undefined), undefined)
         }
         const named = { ...connected, PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: EndpointWorld.Agent }
-        assert.equal(await TenantAdminServer.IntentEndpointOf(named, undefined, client, none, none, none, EngineComposition.From(named), none, () => undefined), undefined)
+        assert.equal(await TenantAdminServer.IntentEndpointOf(named, undefined, client, none, none, none, none, EngineComposition.From(named), none, () => undefined), undefined)
         assert.equal(EngineConsoleHost.IntentRoutesOf({}), undefined)
         assert.equal(EngineConsoleHost.IntentRoutesOf({ PRAGMATIC_ENGINE_MODE: 'standalone' }), undefined)
         assert.ok(EngineConsoleHost.IntentRoutesOf(connected) !== undefined)
@@ -389,7 +437,7 @@ describe('CallerReviewBudget', () =>
         const { EngineComposition } = await import('../../engine-composition.js')
         const lines: string[] = []
         const env = { PRAGMATIC_ENGINE_MODE: 'connected' }
-        assert.equal(await TenantAdminServer.IntentEndpointOf(env, undefined, undefined, undefined as never, undefined as never, undefined as never, EngineComposition.From(env), undefined as never, line => lines.push(line)), undefined)
+        assert.equal(await TenantAdminServer.IntentEndpointOf(env, undefined, undefined, undefined as never, undefined as never, undefined as never, undefined as never, EngineComposition.From(env), undefined as never, line => lines.push(line)), undefined)
         assert.equal(lines.length, 1)
         assert.match(lines[0] ?? '', /PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT is not set/)
     })
