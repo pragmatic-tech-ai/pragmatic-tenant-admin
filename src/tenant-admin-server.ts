@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, StaticBearer, FileBearer, type IBearerSource, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService } from './tenant-plane/index.js'
+import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, StaticBearer, FileBearer, type IBearerSource, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService, type IGraphService } from './tenant-plane/index.js'
 import { InClusterEnvironmentReach } from './in-cluster-environment-reach.js'
 import { HttpsKubeTransport, InClusterServiceAccount, KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import type { PinnedImageVerifier } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
@@ -435,8 +435,10 @@ export class TenantAdminServer
         await desktopAudit.Load()
         const graphAudit = new AuditRegistry(await db.Map(R.GraphAudit))
         await graphAudit.Load()
-        // Graphs live in the environments, so outside a pod (no reach) the routes answer 503 instead of calling out.
-        const graphs = new TenantGraphAccess(reach === undefined ? undefined : new GraphService(registry, proxy, service), graphAudit)
+        // Graphs live in the environments, so outside a pod (no reach) the routes answer 503 instead of calling out. The
+        // same graph service applies the forwarded create-graph intents (the environment-intent endpoint, below).
+        const graphService = reach === undefined ? undefined : new GraphService(registry, proxy, service)
+        const graphs = new TenantGraphAccess(graphService, graphAudit)
         // The desktop surface is always served; the relay only when this console can reach its environments (in a pod).
         const relay = reach === undefined ? undefined : { endpoints: reach, audit: desktopAudit }
         const resolver = new TenantHostResolver(cfg.baseDomain, cfg.scheme, directory, cfg.externalPort, TenantAdminServer.ConsoleAliasOf(cfg, directory))
@@ -502,7 +504,7 @@ export class TenantAdminServer
         const host = enrolment === undefined ? new TenantConsoleHost(hostOptions) : new EngineConsoleHost(hostOptions, enrolment, EngineConsoleHost.IntentRoutesOf(env))
         // An operator Owner reset reaches this console in the advert answer; the follower then ends the Owner's sessions, sockets
         // and relays (the host has attached both to plane.principals above).
-        const intents = await TenantAdminServer.IntentEndpointOf(env, account, inCluster?.client, db, service, directory, engine, cfg, log)
+        const intents = await TenantAdminServer.IntentEndpointOf(env, account, inCluster?.client, db, service, graphService, directory, engine, cfg, log)
         const follower = new ConsoleOwnerResetFollower(plane.principals, tenant, await db.Map(R.OwnerResetApplied))
         const advert = advertSettings === undefined ? undefined : TenantAdminServer.SenderFrom(advertSettings, tenant, emailDomains, log, follower, registration)
         return { directory, intents, rollout: this.rollout, plane, host, monitor, config: cfg, reach, emailDomains, advert, desktopAudit, graphAudit, registration, database: db, selfApply, preparer: configuration.Preparer, engine, idp: idpService, environments: registry, kube: inCluster?.client,
@@ -633,7 +635,7 @@ export class TenantAdminServer
      * environment intents applied through this console's own environment service, the ingress certificate renewed when the
      * engine minted it. Undefined for any other console.
      */
-    public static async IntentEndpointOf(env: NodeJS.ProcessEnv, account: InClusterServiceAccount | undefined, client: KubeApiClient | undefined, db: TenantAdminDatabase, service: IEnvironmentService, directory: SeededTenantDirectory, engine: EngineComposition, cfg: TenantAdminConfig, log: (line: string) => void): Promise<EnvironmentIntentEndpoint | undefined>
+    public static async IntentEndpointOf(env: NodeJS.ProcessEnv, account: InClusterServiceAccount | undefined, client: KubeApiClient | undefined, db: TenantAdminDatabase, service: IEnvironmentService, graphs: Pick<IGraphService, 'Create'> | undefined, directory: SeededTenantDirectory, engine: EngineComposition, cfg: TenantAdminConfig, log: (line: string) => void): Promise<EnvironmentIntentEndpoint | undefined>
     {
         const agent = EngineEnv.OptionalOf(env, EngineEnv.AgentServiceAccount)
         if (engine.Mode !== EngineMode.Connected)
@@ -654,6 +656,7 @@ export class TenantAdminServer
         const certificate = consoleHost === undefined ? undefined : new ConsoleCertificateRenewal(client, new OpenSslTlsMinter(), cfg.ingressTls?.secretName, tenant.id, consoleHost, cfg.baseDomain, engine)
         const applier = new EnvironmentIntentApplier({
             Service: service,
+            Graphs: graphs,
             HiveId: () => TenantAdminServer.FirstHiveOf(directory).id,
             Creator: () => TenantOwner.PrincipalOf(directory.Tenant),
             EngineVersion: EngineEnv.OptionalOf(env, EngineEnv.EngineVersion),

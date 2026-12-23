@@ -1,9 +1,9 @@
 import {
     ConsoleIntentOutcome, EnvironmentPurpose, IntentActionKind, IntentFailure, RotationSubject,
-    type ConsoleIntentCall, type CreateEnvironment, type DeleteEnvironment, type IntentAction, type Repair, type UpdateEnvironment,
+    type ConsoleIntentCall, type CreateEnvironment, type CreateGraph, type DeleteEnvironment, type IntentAction, type Repair, type UpdateEnvironment,
 } from '@pragmatic-tech-ai/pragmatic-hive-protocol'
 import {
-    EnvironmentExistsError, EnvStatus, Template, TemplateCatalog, type EnvironmentRecord, type IEnvironmentService, type IRecordMap,
+    EnvironmentExistsError, EnvStatus, GraphExistsError, GraphNameInvalidError, Template, TemplateCatalog, type EnvironmentRecord, type IEnvironmentService, type IGraphService, type IRecordMap,
 } from '../tenant-plane/index.js'
 
 /** Renews the console's ingress certificate; false when the certificate is not the engine's own (the operator's Secret). */
@@ -16,6 +16,9 @@ export interface IConsoleCertificateRenewal
 export interface EnvironmentIntentApplierOptions
 {
     Service: Pick<IEnvironmentService, 'Create' | 'Delete' | 'Restart' | 'List'>
+    /** The console's graph service (its environments' Owner); undefined when the console cannot reach its environments
+     *  (not in a pod), where a create-graph intent fails rather than applies. */
+    Graphs: Pick<IGraphService, 'Create'> | undefined
     /** The hive the console places environments on (its one hive). */
     HiveId: () => string
     /**
@@ -63,6 +66,8 @@ export class EnvironmentIntentApplier
                 return this.Update(action)
             case IntentActionKind.DeleteEnvironment:
                 return this.Delete(action)
+            case IntentActionKind.CreateGraph:
+                return this.CreateGraph(action)
             case IntentActionKind.Repair:
                 return this.Repair(action)
             case IntentActionKind.Rotate:
@@ -171,6 +176,39 @@ export class EnvironmentIntentApplier
         finally
         {
             this.deleting.delete(action.Environment)
+        }
+    }
+
+    /**
+     * Creates the graph in its environment through the console's graph service (the environment's Owner): the platform
+     * plane can never do this itself, so the hive forwards the intent here. Ensure-exists semantics make it idempotent
+     * per intent id — a graph already present (the first apply, or a retry) is Applied; a bad name is a precheck refusal;
+     * any other failure (the environment not ready or not a development environment) is ApplyFailed, for the operator to
+     * reissue once the environment is there.
+     */
+    private async CreateGraph(action: CreateGraph): Promise<ConsoleIntentOutcome>
+    {
+        const graphs = this.options.Graphs
+        if (graphs === undefined)
+        {
+            return ConsoleIntentOutcome.FailedWith(IntentFailure.PrecheckRefused)
+        }
+        try
+        {
+            await graphs.Create(action.Environment, action.Name, action.Description)
+            return ConsoleIntentOutcome.Applied
+        }
+        catch (error)
+        {
+            if (error instanceof GraphExistsError)
+            {
+                return ConsoleIntentOutcome.Applied
+            }
+            if (error instanceof GraphNameInvalidError)
+            {
+                return ConsoleIntentOutcome.FailedWith(IntentFailure.PrecheckRefused)
+            }
+            return ConsoleIntentOutcome.FailedWith(IntentFailure.ApplyFailed)
         }
     }
 
