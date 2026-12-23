@@ -393,10 +393,10 @@ describe('the intent endpoint is served only by a connected engine that names it
         const connected = { PRAGMATIC_ENGINE_MODE: 'connected', PRAGMATIC_TENANT_ADMIN_AGENT_URL: 'http://agent:7210' }
         for (const env of [{}, { PRAGMATIC_ENGINE_MODE: 'standalone', PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: EndpointWorld.Agent }, connected])
         {
-            assert.equal(await TenantAdminServer.IntentEndpointOf(env, account, client, none, none, none, EngineComposition.From(env), none, () => undefined), undefined)
+            assert.equal(await TenantAdminServer.IntentEndpointOf(env, account, client, none, none, none, none, EngineComposition.From(env), none, () => undefined), undefined)
         }
         const named = { ...connected, PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT: EndpointWorld.Agent }
-        assert.equal(await TenantAdminServer.IntentEndpointOf(named, undefined, client, none, none, none, EngineComposition.From(named), none, () => undefined), undefined)
+        assert.equal(await TenantAdminServer.IntentEndpointOf(named, undefined, client, none, none, none, none, EngineComposition.From(named), none, () => undefined), undefined)
         assert.equal(EngineConsoleHost.IntentRoutesOf({}), undefined)
         assert.equal(EngineConsoleHost.IntentRoutesOf({ PRAGMATIC_ENGINE_MODE: 'standalone' }), undefined)
         assert.ok(EngineConsoleHost.IntentRoutesOf(connected) !== undefined)
@@ -437,7 +437,7 @@ describe('CallerReviewBudget', () =>
         const { EngineComposition } = await import('../../engine-composition.js')
         const lines: string[] = []
         const env = { PRAGMATIC_ENGINE_MODE: 'connected' }
-        assert.equal(await TenantAdminServer.IntentEndpointOf(env, undefined, undefined, undefined as never, undefined as never, undefined as never, EngineComposition.From(env), undefined as never, line => lines.push(line)), undefined)
+        assert.equal(await TenantAdminServer.IntentEndpointOf(env, undefined, undefined, undefined as never, undefined as never, undefined as never, undefined as never, EngineComposition.From(env), undefined as never, line => lines.push(line)), undefined)
         assert.equal(lines.length, 1)
         assert.match(lines[0] ?? '', /PRAGMATIC_ENGINE_AGENT_SERVICE_ACCOUNT is not set/)
     })
