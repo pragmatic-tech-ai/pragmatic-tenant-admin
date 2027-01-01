@@ -15,6 +15,18 @@ export interface IEnvironmentDatabaseProvisioner
     Drop(environmentName: string): Promise<void>
 }
 
+/**
+ * The read side the hive-tier persistence reconcile loop needs: the env databases that actually exist on the hive
+ * Postgres, so the loop can tell which declared environments are missing their database (to heal) and which databases
+ * are orphans (to report). Kept separate from {@link IEnvironmentDatabaseProvisioner} so the write-only bring-up path
+ * and its test doubles need not implement it; HivePostgresProvisioner implements both.
+ */
+export interface IEnvironmentDatabaseLister
+{
+    /** The env databases on the hive Postgres, by database name (`env_…`). */
+    ListDatabases(): Promise<readonly string[]>
+}
+
 /** A chart-installed environment was brought up by a console that has no hive Postgres to provision it on. */
 export class HiveDatabaseUnavailableError extends Error
 {
@@ -73,6 +85,13 @@ export class EnvironmentHiveDatabaseSecret
                 await provisioner.Ensure(environmentName, theirs)
             }
         }
+    }
+
+    /** Whether the environment's database Secret is present — the marker that this environment has a hive database
+     *  (set by bring-up). The persistence reconcile loop heals a database only for an environment that has it. */
+    public static async HasSecret(kubectl: IKubectl, environmentName: string): Promise<boolean>
+    {
+        return (await EnvironmentHiveDatabaseSecret.PasswordOf(kubectl, environmentName)) !== undefined
     }
 
     /** The stored role password, or undefined when the Secret (or its key) is absent. */
