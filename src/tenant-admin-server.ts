@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, StaticBearer, FileBearer, type IBearerSource, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService, type IGraphService } from './tenant-plane/index.js'
+import { UserSeeder, AdminProxy, WsAdminConnector, AuditRegistry, BundleBuilderAdapter, UserSeederAdapter, NoHostEnvironmentRuntime, EnvironmentRuntimeResolver, InClusterEnvironmentRuntime, EnvironmentPlacement, EnvironmentRegistry, EnvironmentService, GraphService, TenantGraphAccess, type IEnvironmentReach, HiveHealthProducer, HiveOrchestratorFactory, type InClusterOrchestration, IngressTlsPolicy, type IngressTls, IdpAdminClient, type IIdpService, MasterKeyFile, NetPortProbe, PortAllocator, TenantPlaneComposer, type HiveRecord, type TenantRecord, ConsoleFingerprint, ConsoleAdvertSender, HttpConsoleAdvertTransport, StaticBearer, FileBearer, type IBearerSource, IntervalAdvertTimer, SeededConsoleAccounts, type IOwnerResetFollower, ConsoleEmailDomainStore, ConsoleFingerprintKeys, ConsoleRegistration, type IRecordMap, type IRolloutClient, TenantAdminEnv, TenantAdminClientRegistry, TenantHostResolver, type ConsoleHostAlias, type TenantPlane, TenantSessions, TenantHealthMonitor, TenantConsoleHost, TenantOwner, type IEnvironmentService, type IGraphService, type ICapabilityReconciler, PersistenceReconciler, KubectlEnvironmentDatabaseOps, HiveCapabilityReconcileLoop } from './tenant-plane/index.js'
 import { InClusterEnvironmentReach } from './in-cluster-environment-reach.js'
 import { HttpsKubeTransport, InClusterServiceAccount, KubeApiClient } from '@pragmatic-tech-ai/pragmatic-kube'
 import type { PinnedImageVerifier } from '@pragmatic-tech-ai/pragmatic-release-toolkit'
@@ -91,6 +91,8 @@ export type TenantAdminComposition = {
     readonly plane: TenantPlane
     readonly host: TenantConsoleHost
     readonly monitor: TenantHealthMonitor | undefined
+    /** The hive-tier capability reconcile loop (persistence today); inert when there is no provisioner (outside a pod). */
+    readonly capabilities: HiveCapabilityReconcileLoop
     readonly config: TenantAdminConfig
     /** How this console reaches environments in its own hive; undefined outside a pod. */
     readonly reach: IEnvironmentReach | undefined
@@ -429,6 +431,16 @@ export class TenantAdminServer
         // the in-hive tenant admin cannot sign. It runs only images the platform signed (its hive's verification decides).
         const proxy = new AdminProxy(new WsAdminConnector())
         const service = new EnvironmentService(registry, new PortAllocator(TenantPlaneComposer.EnvPortFloor, new NetPortProbe()), new EnvironmentRuntimeResolver(noHost, new InClusterEnvironmentRuntime(orchestrators, placement, directory, new BundleBuilderAdapter(), undefined, databases), directory, orchestrators), new UserSeederAdapter(new UserSeeder()), dataRoot, proxy, directory, idpService, conn => new IdpAdminClient(conn), reach)
+        // Hive-tier capability reconcile loop: only in a pod (inCluster) and only with a hive Postgres provisioner. The
+        // persistence reconciler heals each environment's database from the desired set (EnvironmentService.ListReconciled)
+        // against what the hive Postgres actually holds. The loop is inert (never schedules) when there is nothing to heal.
+        const capabilityReconcilers: ICapabilityReconciler[] = []
+        if (databases !== undefined && inCluster !== undefined)
+        {
+            const databaseOps = new KubectlEnvironmentDatabaseOps(orchestrators.For(TenantAdminServer.FirstHiveOf(directory)).Kubectl, databases)
+            capabilityReconcilers.push(new PersistenceReconciler(service, databaseOps))
+        }
+        const capabilities = new HiveCapabilityReconcileLoop(capabilityReconcilers)
         const tenant = directory.Tenant
         const emailDomains = await ConsoleEmailDomainStore.Open(await db.Map(R.EmailDomains), tenant.id, tenant.emailDomains)
         const desktopAudit = new AuditRegistry(await db.Map(R.DesktopAudit))
@@ -507,7 +519,7 @@ export class TenantAdminServer
         const intents = await TenantAdminServer.IntentEndpointOf(env, account, inCluster?.client, db, service, graphService, directory, engine, cfg, log)
         const follower = new ConsoleOwnerResetFollower(plane.principals, tenant, await db.Map(R.OwnerResetApplied))
         const advert = advertSettings === undefined ? undefined : TenantAdminServer.SenderFrom(advertSettings, tenant, emailDomains, log, follower, registration)
-        return { directory, intents, rollout: this.rollout, plane, host, monitor, config: cfg, reach, emailDomains, advert, desktopAudit, graphAudit, registration, database: db, selfApply, preparer: configuration.Preparer, engine, idp: idpService, environments: registry, kube: inCluster?.client,
+        return { directory, intents, rollout: this.rollout, plane, host, monitor, capabilities, config: cfg, reach, emailDomains, advert, desktopAudit, graphAudit, registration, database: db, selfApply, preparer: configuration.Preparer, engine, idp: idpService, environments: registry, kube: inCluster?.client,
             preparation: configuration.Preparer === undefined ? undefined : new PreparationSchedule(configuration.Preparer, log), migration: configuration.Migration }
     }
 
@@ -573,6 +585,8 @@ export class TenantAdminServer
         composition.engine.StartOwnerSeeding(composition.idp, composition.directory.Tenant, log)
         composition.engine.StartParentLinkSeeding(composition.idp, composition.directory.Tenant, log)
         composition.engine.StartTlsCopies(composition.kube, tenantId, cfg.ingressTls, () => composition.environments.List().map(r => r.name), log)
+        // Heal the hive-tier capabilities (env databases today) on a background loop; inert outside a pod.
+        composition.capabilities.Start()
         await composition.advert?.Start()
         return composition
     }
@@ -593,6 +607,7 @@ export class TenantAdminServer
         }
         composition.advert?.Stop()
         await composition.advert?.Idle()
+        composition.capabilities.Stop()
         composition.selfApply?.Stop()
         await composition.preparation?.Stop()
         await this.selfReadiness
