@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "component": "pragmatic-tenant-admin",
-  "version": "0.1.38",
+  "version": "0.1.39",
   "options": [
     {
       "name": "core",
