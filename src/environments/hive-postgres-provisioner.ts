@@ -1,6 +1,6 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import type { ISqlSession } from '@pragmatic-tech-ai/todl'
-import { EnvironmentHiveDatabase, type IEnvironmentDatabaseProvisioner } from '../tenant-plane/index.js'
+import { EnvironmentHiveDatabase, type IEnvironmentDatabaseProvisioner, type IEnvironmentDatabaseLister } from '../tenant-plane/index.js'
 
 /** The environment's database exists but another role owns it: the console refuses to take it over. */
 export class HiveDatabaseOwnedError extends Error
@@ -76,7 +76,7 @@ export type HiveDatabase = { readonly Database: string; readonly Role: string }
  * for that transaction, so no statement text (`pg_stat_activity`, the server log) and no logged parameter carries it. Names
  * are `env_<name>` identifiers (EnvironmentHiveDatabase.NameOf), quoted.
  */
-export class HivePostgresProvisioner implements IEnvironmentDatabaseProvisioner
+export class HivePostgresProvisioner implements IEnvironmentDatabaseProvisioner, IEnvironmentDatabaseLister
 {
     public static readonly PasswordSetting = 'pragmatic.role_password'
     public static readonly RoleSetting = 'pragmatic.role_name'
@@ -109,6 +109,8 @@ $pragmatic$`
     public static readonly Attempts = 5
     public static readonly RetryMs = 2000
     private static readonly OwnerSql = 'SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = $1'
+    private static readonly ListDatabasesSql = "SELECT datname FROM pg_database WHERE datname LIKE 'env\\_%' ESCAPE '\\'"
+    private static readonly DatnameColumn = 'datname'
     private static readonly CreateDatabasePrefix = 'CREATE DATABASE '
     private static readonly OwnerInfix = ' OWNER '
     private static readonly RevokePrefix = 'REVOKE ALL ON DATABASE '
@@ -222,6 +224,23 @@ $pragmatic$`
         const quoted = P.Quoted(EnvironmentHiveDatabase.NameOf(environmentName))
         await this.superuser.Execute(P.DropDatabasePrefix + quoted + P.DropDatabaseSuffix, P.NoParams)
         await this.superuser.Execute(P.DropRolePrefix + quoted, P.NoParams)
+    }
+
+    /** The env databases on the hive Postgres (datname `env_…`): the reconcile loop's live set (heal missing, report orphans). */
+    public async ListDatabases(): Promise<readonly string[]>
+    {
+        const P = HivePostgresProvisioner
+        const rows = await this.superuser.Query(P.ListDatabasesSql, P.NoParams)
+        const names: string[] = []
+        for (const row of rows)
+        {
+            const name = row[P.DatnameColumn]
+            if (typeof name === 'string')
+            {
+                names.push(name)
+            }
+        }
+        return names
     }
 
     private async OwnerOf(database: string): Promise<string | undefined>
